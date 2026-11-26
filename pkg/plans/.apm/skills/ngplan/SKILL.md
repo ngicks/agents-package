@@ -45,7 +45,7 @@ for the exact field mapping and every command this skill uses.
 - `bd` missing is blocking: the plan has nowhere to live. Tell the user and
   stop instead of writing files.
 - Never run `bd dolt push`; syncing off the machine is the user's job.
-- Agent commits get an `Executed-By: <agent>` trailer automatically, from
+- Agent commits get an `Executed-By: <harness>/<model>` trailer automatically, from
   the `hk` hooks that `beads-init` wires. Commit normally; do not set
   variables, add, strip, or edit the trailer.
 

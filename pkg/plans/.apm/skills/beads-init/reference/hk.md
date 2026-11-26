@@ -10,8 +10,9 @@ bare-root layout, it prints a note and exits 0 without wiring anything.
 
 ## Mark agent commits
 
-Commits made by a coding agent carry an `Executed-By: <agent>` trailer so
-they can be told apart from human commits in `git log`. The trailer is
+Commits made by a coding agent carry an
+`Executed-By: <harness>/<model> [<param>=<value>]` trailer so they can be
+told apart from human commits in `git log`. The trailer is
 stamped by the `prepare-commit-msg` step in `reference/beads.hk.pkl`, an
 `hk` config bundled in this skill, running as the repository's
 `prepare-commit-msg` git hook. That file is the single source of the hook
@@ -23,12 +24,30 @@ logic; there is no separate script.
   no raw `hk install` outside the script.
 - The step detects the agent on its own — never set an environment
   variable or add the trailer by hand. It walks the process ancestry for
-  `claude`, `codex`, or `opencode` (nearest wins, so an agent nested inside
-  another is the one recorded), and falls back to the `CODEX_THREAD_ID`,
-  `OPENCODE`, and `CLAUDECODE` environment variables in that order because
-  the Codex sandbox hides the process tree.
+  `claude`, `codex`, `opencode`, or `dsh` (nearest wins, so an agent nested
+  inside another is the one recorded), and falls back to the
+  `CODEX_THREAD_ID`, `OPENCODE`, and `CLAUDECODE` environment variables in
+  that order because the Codex sandbox hides the process tree.
+- The step reads the model from the harness's own session records, because
+  no harness exports it to child processes.
+
+  | Harness | Model source | Param | Example |
+  |---|---|---|---|
+  | `claude` | latest assistant message in the session transcript, found by `CLAUDE_CODE_SESSION_ID` | `effort` from `CLAUDE_EFFORT` | `claude/claude-fable-5-2 effort=medium` |
+  | `codex` | latest `turn_context` in the rollout file, found by `CODEX_THREAD_ID` | `effort` | `codex/gpt-5-codex effort=high` |
+  | `opencode` | latest assistant message in `opencode.db` for a session started in the worktree or the repository root; needs `python3` | `variant` | `opencode/deepseek/deepseek-chat variant=max` |
+  | `dsh` | none yet | none | `dsh/unknown` |
+
+- A model the step cannot read is written as `<harness>/unknown`. The
+  commit never fails because of the trailer.
+- Known limits:
+  - A Claude Code subagent shares its parent's session id, so its commits
+    carry the parent's model.
+  - opencode exports no session id, so two sessions in one repository
+    cannot be told apart; the newest one wins.
 - A human committing from a plain shell gets no trailer. Amend and reword
-  keep a single trailer; merge and squash messages are left untouched.
+  keep a single trailer, replaced with the amending agent's; merge and
+  squash messages are left untouched.
 - Commit normally. Do not strip or edit the trailer if you rewrite a
   message.
 

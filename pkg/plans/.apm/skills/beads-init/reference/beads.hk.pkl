@@ -7,10 +7,20 @@
 // Add project steps in `hk.pkl`, never here.
 amends "package://github.com/jdx/hk/releases/download/v2.0.0/hk@2.0.0#/Config.pkl"
 
-// Stamp `Executed-By: <agent>` on commits made by a coding agent (claude,
-// codex, opencode). Nothing is stamped for a human at a plain shell.
-// Detection: nearest agent in the process ancestry wins; otherwise the
+// Stamp `Executed-By: <harness>/<model> [<param>=<value>]` on commits made by
+// a coding agent (claude, codex, opencode, dsh). Nothing is stamped for a
+// human at a plain shell.
+// Harness detection: nearest agent in the process ancestry wins; otherwise the
 // CODEX_THREAD_ID / OPENCODE / CLAUDECODE environment variables, in that order.
+// The model comes from the harness's own session records, because no harness
+// exports it to child processes. A model that cannot be read is written as
+// `unknown`, so the commit never fails and the gap stays greppable.
+// Known limits: a Claude Code subagent shares its parent's session id, so its
+// commits carry the parent's model; opencode exports no session id, so the
+// newest session of the repository directory is used; dsh has no lookup yet.
+//
+// hk renders this text as a Tera template: never write two opening braces in
+// a row, an opening brace followed by `%`, or an opening brace followed by `#`.
 local executedByTrailer = #"""
   msg_file="{{commit_msg_file}}"
   source="{{source}}"
@@ -21,6 +31,7 @@ local executedByTrailer = #"""
       claude|claude-code) echo claude ;;
       codex) echo codex ;;
       opencode) echo opencode ;;
+      dsh) echo dsh ;;
       *) return 1 ;;
     esac
   }
@@ -48,10 +59,72 @@ local executedByTrailer = #"""
     else return 1; fi
   }
 
+  # Each describe_* prints "<model>" or "<model> <param>=<value>", or nothing.
+  json_field() { # <key>: first string value of that key on stdin
+    grep -o "\"$1\":\"[^\"]*\"" | head -n 1 | cut -d'"' -f4
+  }
+  describe_claude() {
+    sid=${CLAUDE_CODE_SESSION_ID:-}
+    [ -n "$sid" ] || return 0
+    # The project directory is named after the session's launch directory,
+    # not the current one, so find the transcript by session id.
+    f=$(ls "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$sid".jsonl 2>/dev/null | head -n 1)
+    [ -n "$f" ] || return 0
+    # Transcripts grow to tens of MB; only the tail is read.
+    model=$(tail -n 400 "$f" | grep '"type":"assistant"' | grep -v '"isSidechain":true' |
+      sed -n 's/.*"message":[{][^}]*"model":"\([^"]*\)".*/\1/p' | grep -v '^<' | tail -n 1)
+    [ -n "$model" ] || return 0
+    echo "$model${CLAUDE_EFFORT:+ effort=$CLAUDE_EFFORT}"
+  }
+  describe_codex() {
+    tid=${CODEX_THREAD_ID:-}
+    [ -n "$tid" ] || return 0
+    f=$(ls -t "${CODEX_HOME:-$HOME/.codex}"/sessions/*/*/*/rollout-*-"$tid".jsonl 2>/dev/null | head -n 1)
+    [ -n "$f" ] || return 0
+    # config.toml is not consulted: it ignores profiles and -m overrides.
+    tc=$(grep '"type":"turn_context"' "$f" | tail -n 1)
+    model=$(printf '%s' "$tc" | json_field model)
+    [ -n "$model" ] || return 0
+    effort=$(printf '%s' "$tc" | json_field effort)
+    echo "$model${effort:+ effort=$effort}"
+  }
+  describe_opencode() {
+    db=${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db
+    [ -r "$db" ] || return 0
+    command -v python3 >/dev/null 2>&1 || return 0
+    # A session records the directory opencode was started in: the worktree,
+    # or the repository root in a bare-root layout.
+    top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+    root=$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd -P)")
+    python3 -I -c '
+  import json, sqlite3, sys
+  c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+  r = c.execute(
+      "select m.data from message m join session s on s.id = m.session_id"
+      " where json_extract(m.data, ?) = ? and s.directory in (?, ?)"
+      " order by m.time_created desc limit 1", ("$.role", "assistant", sys.argv[2], sys.argv[3])).fetchone()
+  if r:
+      d = json.loads(r[0])
+      if d.get("providerID") and d.get("modelID"):
+          v = d.get("variant")
+          print(d["providerID"] + "/" + d["modelID"] + (" variant=" + v if v else ""))
+  ' "$db" "$top" "$root" 2>/dev/null
+  }
+
   agent=$(detect_by_ancestry || detect_by_env || true)
   [ -n "$agent" ] || exit 0
-  git interpret-trailers --in-place --if-exists addIfDifferent \
-    --trailer "Executed-By: $agent" "$msg_file"
+  case "$agent" in
+    claude) detail=$(describe_claude || true) ;;
+    codex) detail=$(describe_codex || true) ;;
+    opencode) detail=$(describe_opencode || true) ;;
+    *) detail= ;;
+  esac
+  # A trailer value is one line of plain tokens; anything else in a session
+  # record must not reach the commit message.
+  detail=$(printf '%s' "$detail" | head -n 1 | tr -cd 'A-Za-z0-9._:/@= -')
+  # replace: an amend by another model must not leave two trailers.
+  git interpret-trailers --in-place --if-exists replace \
+    --trailer "Executed-By: $agent/${detail:-unknown}" "$msg_file"
   """#
 
 hooks {
