@@ -40,6 +40,19 @@ Rules:
   - Add a `Validate` method that rejects or warns on a non-empty `Unknown`.
   - Warn by default. Reject only when the project requires strictness.
 
+## Text Width
+
+Use:
+
+- github.com/mattn/go-runewidth for the length of text on the display
+
+Rules:
+
+- Does the code align, pad, truncate or wrap text shown on a terminal by `len(s)` or `utf8.RuneCountInString(s)`? Use go-runewidth instead.
+  - `len` counts bytes and `utf8.RuneCountInString` counts runes. Neither is the number of terminal cells: an East Asian wide character takes 2 cells and a combining character takes 0.
+  - Measure with `runewidth.StringWidth`, cut with `runewidth.Truncate`, pad with `runewidth.FillLeft` / `runewidth.FillRight`, wrap with `runewidth.Wrap`.
+- Do not use `fmt` width verbs such as `%-10s` to align text that may hold non-ASCII characters. They pad by rune count.
+
 ## Preference
 
 - Opposing to `Go Review Comments`, do not use ALL-UPPERCASE for abbreviations in identifiers. Write `Id`, `Json`, `Http`, not `ID`, `JSON`, `HTTP`.
