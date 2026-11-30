@@ -7,5 +7,6 @@
   },
   "license": "MIT",
   "repository": "https://github.com/ngicks/agents-package",
-  "skills": ["./"]
+  "skills": ["./"],
+  "types": "./types/index.d.ts"
 }
