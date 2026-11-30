@@ -1,6 +1,6 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
-import { formatStatusRow, modelDisplayName, worktreeNameOf } from './format'
+import { formatStatusRow, modelDisplayName, rateLimitPercent, worktreeNameOf } from './format'
 
 // /model and /effort change the line without starting a turn, so poll for them.
 const REFRESH_MS = 2000
@@ -42,6 +42,8 @@ async function refresh($: EngineInterface) {
     model: modelDisplayName(model),
     effort,
     percent: usage.context.percent,
+    fiveHour: rateLimitPercent(usage.rateLimits, 'five_hour'),
+    sevenDay: rateLimitPercent(usage.rateLimits, 'seven_day'),
     cwd,
     worktree: await worktreeOf($, cwd),
   }

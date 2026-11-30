@@ -48,10 +48,26 @@ export function contextLabel(percent: number): string {
   return percent < CONTEXT_LOW_AT ? CONTEXT_LABEL : CONTEXT_LOW_LABEL
 }
 
+// The engine reports a rate-limit window only after an API response carried it.
+export function rateLimitPercent(
+  limits: readonly { kind: string; percentUsed: number }[] | undefined,
+  kind: string,
+): number | undefined {
+  const limit = limits?.find(l => l.kind === kind)
+  return limit === undefined ? undefined : Math.round(limit.percentUsed)
+}
+
+export function formatUsage(parts: Pick<StatusParts, 'percent' | 'fiveHour' | 'sevenDay'>): string {
+  const figures = [`s: ${parts.percent ?? 0}`]
+  if (parts.fiveHour !== undefined) figures.push(`5h: ${parts.fiveHour}`)
+  if (parts.sevenDay !== undefined) figures.push(`w: ${parts.sevenDay}`)
+  return `${figures.join(', ')} %`
+}
+
 export function formatStatusLine(parts: StatusParts, width?: number): string {
   const percent = parts.percent ?? 0
   const head = `${MODEL_LABEL} ${parts.effort === undefined ? parts.model : `${parts.model} @ ${parts.effort}`}`
-  const used = `${contextLabel(percent)} ${percent}% used`
+  const used = `${contextLabel(percent)} ${formatUsage(parts)}`
   const tail = parts.worktree === undefined ? [] : [`${WORKTREE_LABEL} ${parts.worktree}`]
   const cwdPrefix = `${CWD_LABEL} `
   if (width === undefined) return [head, used, cwdPrefix + parts.cwd, ...tail].join(SEPARATOR)

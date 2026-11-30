@@ -3,7 +3,7 @@ import type { On } from 'claude-code'
 import { cellWidth } from '../hooks/format'
 
 const HINT = { isDraft: false, isWorking: false, hint: '⏵⏵ auto mode on (shift+tab to cycle)' }
-const STATUS = '🤖 Opus 5.5 (1M context) @ high | 🔋 7% used | 📂 /src/repo | ⛕ main'
+const STATUS = '🤖 Opus 5.5 (1M context) @ high | 🔋 s: 7 % | 📂 /src/repo | ⛕ main'
 
 function engine(on: On, tails: (string | undefined)[], drawn: object = { type: 'engine', ref: 1 }) {
   mock.clock(on)
@@ -32,8 +32,8 @@ describe('PromptHint', () => {
       viewport: { columns: 200, rows: 40 },
     })
     expect(tails.at(-1)).toBeUndefined()
-    expect(await ui.findAll({ type: 'Text', text: /7% used/ })).toHaveLength(1)
-    expect((await ui.find({ type: 'Text', text: /7% used/ }))?.text).toBe(STATUS)
+    expect(await ui.findAll({ type: 'Text', text: /s: 7 %/ })).toHaveLength(1)
+    expect((await ui.find({ type: 'Text', text: /s: 7 %/ }))?.text).toBe(STATUS)
   })
 
   test('cuts cwd so the new line fits a narrow terminal', async ($, on) => {
@@ -47,8 +47,8 @@ describe('PromptHint', () => {
       props: HINT,
       viewport: { columns: cellWidth(STATUS) + 2, rows: 40 },
     })
-    expect((await ui.find({ type: 'Text', text: /7% used/ }))?.text).toBe(
-      '🤖 Opus 5.5 (1M context) @ high | 🔋 7% used | 📂 …c/repo | ⛕ main',
+    expect((await ui.find({ type: 'Text', text: /s: 7 %/ }))?.text).toBe(
+      '🤖 Opus 5.5 (1M context) @ high | 🔋 s: 7 % | 📂 …c/repo | ⛕ main',
     )
   })
 
@@ -64,6 +64,6 @@ describe('PromptHint', () => {
       viewport: { columns: 200, rows: 40 },
     })
     expect(await ui.find({ type: 'Text', text: 'line one' })).toBeDefined()
-    expect((await ui.find({ type: 'Text', text: /7% used/ }))?.text).toBe(STATUS)
+    expect((await ui.find({ type: 'Text', text: /s: 7 %/ }))?.text).toBe(STATUS)
   })
 })

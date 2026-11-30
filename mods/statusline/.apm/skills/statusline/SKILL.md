@@ -1,6 +1,6 @@
 ---
 name: statusline
-description: Explains the `statusline` mod that draws "🤖 model @ effort | 🔋 n% used | 📂 cwd | ⛕ worktree" on a line below the hint line under the prompt. Use when the user asks why the status line shows something, or wants to change or debug it.
+description: Explains the `statusline` mod that draws "🤖 model @ effort | 🔋 s: n, 5h: n, w: n % | 📂 cwd | ⛕ worktree" on a line below the hint line under the prompt. Use when the user asks why the status line shows something, or wants to change or debug it.
 disable-model-invocation: true
 ---
 
@@ -16,7 +16,7 @@ The mod draws its status through a `ui.render` hook on `PromptHint`, the hint li
 
 ```
   ⏵⏵ auto mode on (shift+tab to cycle)
-  🤖 Opus 5.5 (1M context) @ medium | 🔋 7% used | 📂 /home/u/src/agents-package/main | ⛕ main
+  🤖 Opus 5.5 (1M context) @ medium | 🔋 s: 23, 5h: 5, w: 27 % | 📂 /home/u/src/agents-package/main | ⛕ main
 ```
 
 - The status always takes a new line below the hint line, in a column `Box`.
@@ -32,7 +32,11 @@ Each component starts with an emoji label, and ` | ` separates the components.
   - `effortLevel` in settings (what `/effort` saves),
   - the effort sent with the latest main-loop model request.
   - Omitted while neither is known.
-- Context used (🔋 below 60%, 🪫 from 60%): `$.session.usage().context.percent`; `0` until the first response.
+- Usage (🔋 while the context is below 60% used, 🪫 from 60%): percentages from `$.session.usage()`, such as `s: 23, 5h: 5, w: 27 %`.
+  - `s`: the session's context window used (`context.percent`); `0` until the first response.
+  - `5h`: the 5-hour rate limit window used (`rateLimits` entry of kind `five_hour`), rounded to a whole number.
+  - `w`: the 7-day rate limit window used (kind `seven_day`), rounded to a whole number.
+  - `5h` and `w` are omitted until an API response reports the window.
 - cwd (📂): the session's directory.
   - Cut from the left with `…` so the whole line fits the terminal width.
   - Dropped with its label when nothing of it fits.
