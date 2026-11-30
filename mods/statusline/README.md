@@ -18,25 +18,25 @@ Install it globally with apm:
 apm install -g ngicks/agents-package/mods/statusline
 ```
 
-apm copies this folder to `~/.claude/skills/statusline/`.
+apm copies `.apm/skills/statusline/` to `~/.claude/skills/statusline/`.
 Claude Code adopts it as the plugin `statusline@skills-dir` in the next session.
 Run `/reload-plugins` to load it into a running session.
 
 For a one-off session from a checkout:
 
 ```bash
-claude --plugin-dir ./mods/statusline
+claude --plugin-dir ./mods/statusline/.apm/skills/statusline
 ```
 
 ## Develop
 
 ```bash
-claude plugin validate mods/statusline
-claude plugin test mods/statusline
+claude plugin validate mods/statusline/.apm/skills/statusline
+claude plugin test mods/statusline/.apm/skills/statusline
 ```
 
-Claude Code writes the API types to `.claude-plugin/types/` whenever it loads the mod from this folder.
-After that, `tsc -p mods/statusline` type-checks it.
+Claude Code writes the API types to `.claude-plugin/types/` whenever it loads the mod from `.apm/skills/statusline/`.
+After that, `tsc -p mods/statusline/.apm/skills/statusline` type-checks it.
 
 ## Layout notes
 
@@ -47,5 +47,7 @@ After that, `tsc -p mods/statusline` type-checks it.
   - A string value stops that merge, so `modules` stays out of the user's settings.
 - `.claude-plugin/plugin.json` has no `$schema`.
   - apm 0.29.0 refuses a manifest whose `$schema` is Claude Code's plugin schema.
-- `.claude-plugin/plugin.json` makes apm treat this folder as a Claude plugin (`package_type: marketplace_plugin`).
-  - apm then deploys the folder whole into `~/.claude/skills/`, which is where Claude Code adopts skill plugins.
+- The mod lives under `.apm/skills/statusline/`, and `apm.yml` at this folder's root makes it an apm package (`package_type: apm_package`).
+  - apm deploys a skill directory whole into `~/.claude/skills/`, which is where Claude Code adopts skill plugins.
+  - `.claude-plugin/plugin.json` sits inside the skill directory, so apm copies it as a plain file and does not read it.
+  - A manifest at this folder's root would make apm install the mod as a native Claude plugin. apm 0.39.0 vets that manifest and parks a plugin with a field it does not know, such as `types`.

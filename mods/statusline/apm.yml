@@ -1,0 +1,11 @@
+name: statusline
+version: 0.1.0
+description: "Status on a line of its own below the prompt hint line: model @ effort | context used | cwd | worktree."
+author: ngicks
+license: MIT
+repository: https://github.com/ngicks/agents-package
+includes: auto
+dependencies:
+  apm: []
+  mcp: []
+scripts: {}
