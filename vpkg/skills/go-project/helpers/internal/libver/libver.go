@@ -1,0 +1,21 @@
+// Package libver pins the module-wide, release-controlled version string.
+//
+// The file lives at the fixed path internal/libver/libver.go so a reader
+// always knows where the version is; the package declares Version and
+// nothing else. Code outside the module root package reads the version
+// through that package's Version function.
+package libver
+
+// Version is the human-readable version string for the whole module.
+// kama bump-libver finds it by the textmod directive below, rewrites it,
+// commits, and tags. Run the bump from the directory holding the justfile:
+//
+//	just bump-release     # v0.2.0-devel -> release v0.2.0, then v0.2.1-devel
+//	just bump-prerelease  # v0.2.0-rc.1 -> release v0.2.0-rc.2
+//
+// In a multi-module repository, pass the module directory, such as
+// "just bump-release mytoollib". Edit by hand only when the release tool is
+// unavailable (e.g. cherry-pick of a release commit).
+//
+//kama:textmod libver, format="ver"
+const Version = "v0.0.0-devel"
