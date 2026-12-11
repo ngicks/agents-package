@@ -209,7 +209,7 @@ build flags:
   `mytool --version-json` prints the same bytes as `mytool version --json`.
 - All four go through one `runVersion(cmd, args, asJSON)` in `commands/version.go`, which writes to `cmd.OutOrStdout()`.
 - All three flags are local flags. `mytool serve --version` is an unknown-flag error.
-- Templates: [`root.go`](cobra-command-templates.md#cmdnamecommandsrootgo) and [`version.go`](cobra-command-templates.md#cmdnamecommandsversiongo).
+- Templates: [`zz_root.go`](cobra-command-templates.md#cmdnamecommandszz_rootgo) and [`version.go`](cobra-command-templates.md#cmdnamecommandsversiongo).
   Multi-module: the CLI's version output reports the CLI module's version.
 
 ### Std

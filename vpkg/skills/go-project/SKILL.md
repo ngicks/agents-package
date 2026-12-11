@@ -13,10 +13,10 @@ Read only the reference files the task needs.
 
 ## Reference files
 
-- [reference/layout.md](reference/layout.md): single-module and multi-module layouts, the path mapping between them, main vs utility entry points, `api/`, package naming, service method options, framework-neutral anti-patterns.
+- [reference/layout.md](reference/layout.md): single-module and multi-module layouts, the path mapping between them, main vs utility entry points, external command wrappers (`internal/commwrap/`), `api/`, package naming, service method options, framework-neutral anti-patterns.
 - [reference/cli-std.md](reference/cli-std.md): the `std` interface. The flat `main.go` template, its file order, flags, splitting, and optional pieces.
 - [reference/cli-cobra.md](reference/cli-cobra.md): the `cobra` interface. Design rules, `commands/` file naming, edit operations, cobra anti-patterns.
-- [reference/cobra-command-templates.md](reference/cobra-command-templates.md): cobra code templates (`main.go`, `root.go`, leaves, groups, `version`, `config`, `go.mod`).
+- [reference/cobra-command-templates.md](reference/cobra-command-templates.md): cobra code templates (`main.go`, `zz_root.go`, leaves, groups, `version`, `config`, `go.mod`).
 - [reference/workflows.md](reference/workflows.md): the scaffold procedure per Layout and CLI interface, the new-entry-point procedure, and the helper catalog.
 - [reference/configuration.md](reference/configuration.md): the configuration model (layers, `PartialConfig.Apply`, file format, path resolution, flag overlay) and config rendering.
 - [reference/config-source.md](reference/config-source.md): the `<name-without-separator>/config.go` source template.
@@ -64,6 +64,7 @@ The Layout decides how many Go modules the repository holds.
 
 - **Single-module**: one `go.mod` at the root.
   The tree holds `cmd/<name>/`, `internal/`, `pkg/`, the top-level service package `<name-without-separator>/`, and an optional `api/`.
+  Wrappers around external commands live at `internal/commwrap/<command-name>cli/` (`skopeo` → `internal/commwrap/skopeocli/`).
 - **Multi-module mono-repo**: one repository with several Go modules.
   The default split is a `<name>lib/` module (service package, config, `pkg/`, optional `api/`) and a `<name>cli/` module (`cmd/`, the `cli/` presentation package).
   A committed `go.work` ties the modules together during development.

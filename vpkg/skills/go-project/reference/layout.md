@@ -21,6 +21,7 @@ The other references write paths in single-module form (`internal/...`, `cmd/<na
   - [Release order](#release-order)
   - [Adding more modules](#adding-more-modules)
 - [Main vs utility entry points](#main-vs-utility-entry-points)
+- [External command wrappers (`internal/commwrap/`)](#external-command-wrappers-internalcommwrap)
 - [Public RPC API (`api/`)](#public-rpc-api-api)
 - [Package name (`<name-without-separator>/`)](#package-name-name-without-separator)
 - [Service method options](#service-method-options-name-without-separator)
@@ -39,6 +40,8 @@ The other references write paths in single-module form (`internal/...`, `cmd/<na
 │       └── commands/                    # cobra only; see cli-cobra.md
 ├── internal/
 │   ├── cmdsignals/                      # cobra: always; std: optional
+│   ├── commwrap/                        # only when the project runs external commands
+│   │   └── <command-name>cli/           # one package per wrapped command (skopeo → skopeocli/)
 │   ├── libver/                          # cobra: always; std: when the tool prints a version
 │   ├── loggerfactory/                   # cobra only (imports cobra)
 │   ├── templateutil/                    # with the config subcommand / config rendering
@@ -73,7 +76,7 @@ Why this shape:
   - Std interface: logic may live in `package main` while the tool is small. [cli-std.md](cli-std.md#when-logic-leaves-package-main) says when it moves here.
   - An older revision placed the service at `pkg/<name-without-separator>/`. That **legacy variant** stays where it is; migrate to the top level only on explicit user request.
 - `pkg/` holds every other Go package: code not specific to the service (a generic parser, a reusable client).
-  - The placement rule in full: main functionality → top level; not specific to the service → `pkg/<pkgname>/`; must stay unimportable from other modules → `internal/`.
+  - The placement rule in full: main functionality → top level; not specific to the service → `pkg/<pkgname>/`; must stay unimportable from other modules → `internal/`; a wrapper around an external command → `internal/commwrap/<command-name>cli/`.
   - `<pkgname>` follows the same no-separator rule as `<name-without-separator>`.
 - `api/` holds the public RPC API schema and its generated code. See [Public RPC API](#public-rpc-api-api).
 - `<name-without-separator>/cli/` holds CLI-presentation code. Run functions call into it and return its error.
@@ -249,6 +252,18 @@ A project may grow additional binaries (`cmd/<other>/`) that are merely utilitie
 - The scaffold's first binary needs no ask: it carries the project's name and is the main functionality by definition.
 - If a would-be top-level package name collides with a reserved directory (`cmd`, `internal`, `api`, or `pkg`), stop and ask the user for an alternative name.
 
+## External command wrappers (`internal/commwrap/`)
+
+Every wrapper around an external command-line tool lives at `internal/commwrap/<command-name>cli/`.
+The project calls the external command only through that package.
+
+- One package wraps one command: `skopeo` → `internal/commwrap/skopeocli/`, `package skopeocli`.
+- `<command-name>` follows the no-separator rule of [Package name](#package-name-name-without-separator): `docker-compose` → `dockercomposecli/`.
+- The wrapper package owns the binary lookup, the argument construction, and the output parsing for its command.
+- Other packages import the wrapper. They never call `os/exec` for that command themselves.
+- Create `internal/commwrap/` only when the project runs an external command.
+- Multi-module: use the `internal/commwrap/` of the module whose code runs the command.
+
 ## Public RPC API (`api/`)
 
 Optional top-level directory holding the project's **public RPC API**: the schema sources and the code generated from them.
@@ -367,6 +382,8 @@ Cobra-specific anti-patterns live in [cli-cobra.md › Cobra anti-patterns](cli-
 
   Whichever shape a project already has must survive edits and re-scaffolding: new files follow the existing placement, and migration between the two happens only on explicit user request.
 - **Putting a general-purpose package anywhere but `pkg/`.** A Go package not specific to `<name-without-separator>` goes under `pkg/<pkgname>/` — not at the module root (a public-API statement reserved for main functionality), not inside the service package, and not under `internal/` unless it genuinely must be unimportable from other modules.
+  External command wrappers are the exception: they go under `internal/commwrap/`.
+- **Calling an external command from scattered packages, or placing its wrapper outside `internal/commwrap/`.** One package per command, `internal/commwrap/<command-name>cli/`, holds every invocation. See [External command wrappers](#external-command-wrappers-internalcommwrap).
 - **Giving a utility binary a top-level service package.** Only a **main** functionality earns `./<other-without-separator>/`; a utility's service code goes under `internal/`.
 
   When it is not clear which kind a new entry point is, ask — see [Main vs utility entry points](#main-vs-utility-entry-points).

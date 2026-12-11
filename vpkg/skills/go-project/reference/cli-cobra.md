@@ -26,7 +26,8 @@ Edit mode classifies the cobra project before any change:
 - **Close variant** → proceed, mirror the existing structure, and do not force-migrate existing files. Close variants include:
   - helper packages under an older `cmd/internal/` tree, or `cmdsignals` not yet present;
   - the service package at the legacy `pkg/<name-without-separator>/` instead of the top level;
-  - subcommand files nested under subdirectories of `commands/` (see [Subdirectory-nested subcommands](#subdirectory-nested-subcommands-allowed-variant)).
+  - subcommand files nested under subdirectories of `commands/` (see [Subdirectory-nested subcommands](#subdirectory-nested-subcommands-allowed-variant));
+  - the root command in a legacy `commands/root.go` with `rootCmd()` / `runRoot`, instead of `commands/zz_root.go` with `zzRootCmd()` / `runZzRoot`. Edit it in place and rename it only on explicit user request.
 - **Non-canonical** → stop and ask. Examples: `cmd/root.go` at the module root, or `cobra-cli` defaults. These suggest a half-finished migration or accidental drift.
 
 ## Command tree layout
@@ -36,7 +37,7 @@ cmd/
 └── <name>/
     ├── main.go
     └── commands/
-        ├── root.go                  # rootCmd() + Execute(ctx) + runRoot
+        ├── zz_root.go               # zzRootCmd() + Execute(ctx) + runZzRoot
         ├── version.go               # mandatory; "version [--json]" + the --version / --version-json aliases
         ├── config.go                # mandatory; "config" subcommand (prints resolved config)
         ├── zz_<helper>.go           # any non-subcommand helper file (prefix zz_)
@@ -49,7 +50,7 @@ The cobra interface makes these pieces mandatory:
 
 - `internal/cmdsignals/` (full package; `main.go` calls `NotifyContext`).
 - `internal/libver/`, `internal/versioninfo/`, the module-root `version.go`, the `justfile` release tasks, and `commands/version.go` (see [versioning.md](versioning.md)).
-- `internal/loggerfactory/` (`root.go` wires `--log` / `--log-level`).
+- `internal/loggerfactory/` (`zz_root.go` wires `--log` / `--log-level`).
 - `<name-without-separator>/config.go`, `<name-without-separator>/cli/config.go`, `internal/templateutil/`, and `commands/config.go`.
 
 Why this shape:
@@ -60,6 +61,9 @@ Why this shape:
   The `_` prefix is not usable: `cmd/go` ignores files starting with `_` or `.`.
   - As per Go's file name rule, `<helper>` (the part after `zz_`) cannot be `test`, a `$GOARCH` (e.g. `amd64`), or a `$GOOS` (e.g. `windows`): `zz_windows.go` would compile on Windows only.
     The same rule constrains a subcommand whose **leaf** file segment is such a token. See [Build-constraint suffix collisions](#build-constraint-suffix-collisions-in-leaf-file-names).
+- `commands/zz_root.go` holds the root command.
+  The root command is not a subcommand, so its file takes the `zz_` prefix.
+  The name `root.go` stays free for a subcommand named `root`.
 - `commands/version.go` is the one canonical-mapping leaf that is also a mandatory piece; `version` is itself a real subcommand, so it needs no `zz_` prefix.
 
 ## Design rules
@@ -75,7 +79,7 @@ The rules are grouped by what they govern: error handling, positional args, comm
 
 - **Root command**: `SilenceUsage: true`, `SilenceErrors: true`.
 
-  Delegate to a named `runRoot`.
+  Delegate to a named `runZzRoot`.
 
 ### Positional arguments & completion
 
@@ -113,11 +117,14 @@ The rules are grouped by what they govern: error handling, positional args, comm
   - No hoisting a non-function field's value into a variable or constant just to name it — write it in place (`Use: "serve"`, `Args: cobra.NoArgs`, `SilenceUsage: true`).
   - **Exception: function-typed fields** (`RunE`, the `*Run`/`*RunE` hooks, `ValidArgsFunction`). They are still *set* inside the literal, but their values follow their own rules — `RunE` per the rule below, hooks and completion per [Edit operations](#edit-operations) — so they may reference named package-level functions instead of spelling the body in place.
 
-- **Root is the special case.** `func rootCmd() *cobra.Command` (no `parent`).
+- **Root is the special case.** `func zzRootCmd() *cobra.Command` (no `parent`).
 
   It returns the configured root and is invoked from `Execute(ctx)`.
 
-  All top-level subcommands are wired by `rootCmd()` calling each subcommand's wrapper function.
+  All top-level subcommands are wired by `zzRootCmd()` calling each subcommand's wrapper function.
+
+  The `zz` in `zzRootCmd` and `runZzRoot` matches the `zz_root.go` file name.
+  It leaves `rootCmd` and `runRoot` free for a subcommand named `root`.
 
 - **Group parents**: no `RunE`, no `Args` by default.
 
@@ -143,7 +150,7 @@ The rules are grouped by what they govern: error handling, positional args, comm
 - **`RunE` is either a direct reference (`RunE: run{{Name}}`) or a thin closure adapter** that forwards captured flag values: `RunE: func(cmd *cobra.Command, args []string) error { return run{{Name}}(cmd, args, flagFoo, flagBar) }`.
 
   The closure body must contain only that single forwarding call — no logic.
-  The root command's `RunE` is the one exception: it dispatches `--version` / `--version-json` to `runVersion` and everything else to `runRoot`.
+  The root command's `RunE` is the one exception: it dispatches `--version` / `--version-json` to `runVersion` and everything else to `runZzRoot`.
 
 ### File naming in `commands/`
 
@@ -203,7 +210,7 @@ Bind those to locals and overlay only the explicitly-set ones via `cmd.Flags().C
   Signature: `func {{camelCase}}Cmd(parent *cobra.Command)`.
 - **Run function**: `run{{PascalCase}}` — e.g. `runServe`, `runDryRun`.
 - **File name**: `commands/<subcmd>.go` preserving hyphens — `commands/serve.go`, `commands/dry-run.go`.
-- **Wiring**: `rootCmd()` calls `{{camelCase}}Cmd(cmd)` once.
+- **Wiring**: `zzRootCmd()` calls `{{camelCase}}Cmd(cmd)` once.
 
 ### Nested subcommands
 
@@ -244,7 +251,7 @@ Canonical shape:
 - **Child files drop the prefix the directory already expresses**: `server start` → `commands/server/start.go`, wrapper `startCmd`, run function `runStart`.
 
   Inside the subpackage the flat rules apply verbatim — unexported wrappers, `zz_` prefix for non-subcommand files, the [build-constraint suffix rule](#build-constraint-suffix-collisions-in-leaf-file-names) on trailing `_`-segments of file names.
-- **Wiring**: the enclosing package imports `{{MODULE}}/cmd/<name>/commands/<parent>` and calls `<parent>.Cmd(cmd)` — from `rootCmd()` for a top-level group.
+- **Wiring**: the enclosing package imports `{{MODULE}}/cmd/<name>/commands/<parent>` and calls `<parent>.Cmd(cmd)` — from `zzRootCmd()` for a top-level group.
 
   Persistent-flag threading is unchanged: pass `&flag` as extra parameters on `Cmd`.
 
@@ -258,7 +265,7 @@ package server
 
 import "github.com/spf13/cobra"
 
-// Cmd is the subpackage's one exported symbol; rootCmd() calls server.Cmd(cmd).
+// Cmd is the subpackage's one exported symbol; zzRootCmd() calls server.Cmd(cmd).
 func Cmd(parent *cobra.Command) {
 	cmd := &cobra.Command{
 		Use:   "server",
@@ -310,8 +317,8 @@ This is the same Go rule that constrains a `zz_<helper>` file's `<helper>` part 
 
 - **File name prefix**: leading `zz_`.
 
-  Examples: `zz_helpers.go`, `zz_validation.go`.
-- These files contain helpers, shared types — anything that is part of the `commands` package but is not a single subcommand definition.
+  Examples: `zz_root.go`, `zz_helpers.go`, `zz_validation.go`.
+- These files contain the root command, helpers, shared types — anything that is part of the `commands` package but is not a single subcommand definition.
 - The file name has no other constraint beyond the `zz_` prefix.
 - Do **not** use a leading `_`: `cmd/go` silently ignores files (and directories) whose names begin with `_` or `.`, so an `_logger.go` would never be compiled.
 
@@ -328,11 +335,11 @@ Preserve the existing shape: never flatten a directory-shaped group or split a f
 
 | Operation                           | Files / actions                                                                                                                                                                                                          | Ask the user when                                                                                                                     |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Add flat subcommand                 | new `commands/<subcmd>.go` (flat-leaf template); add `{{subCamel}}Cmd(cmd)` call inside `rootCmd()` in `commands/root.go`                                                                                                | Name starts with `co` → [Completion › built-in `completion` prefix collision](#completion)                                            |
-| Add nested subcommand               | new `commands/<parent>_<child>.go`; add `{{parentCamel}}{{ChildPascal}}Cmd(cmd)` call inside the parent's wrapper. If parent missing, also write `commands/<parent>.go` and add `{{parentCamel}}Cmd(cmd)` to `rootCmd()` | A newly created root-level parent's name starts with `co` → [Completion › built-in `completion` prefix collision](#completion)        |
+| Add flat subcommand                 | new `commands/<subcmd>.go` (flat-leaf template); add `{{subCamel}}Cmd(cmd)` call inside `zzRootCmd()` in `commands/zz_root.go`                                                                                                | Name starts with `co` → [Completion › built-in `completion` prefix collision](#completion)                                            |
+| Add nested subcommand               | new `commands/<parent>_<child>.go`; add `{{parentCamel}}{{ChildPascal}}Cmd(cmd)` call inside the parent's wrapper. If parent missing, also write `commands/<parent>.go` and add `{{parentCamel}}Cmd(cmd)` to `zzRootCmd()` | A newly created root-level parent's name starts with `co` → [Completion › built-in `completion` prefix collision](#completion)        |
 | Rename subcommand                   | rename file; rename wrapper `{{old}}Cmd` → `{{new}}Cmd`; rename `run{{Old}}` → `run{{New}}`; update the wiring call in the parent wrapper. Search for any external reference (tests, docs, completion)                   | New root-level name starts with `co` → [Completion › built-in `completion` prefix collision](#completion)                             |
 | Remove leaf                         | delete file; remove its wiring call from the parent wrapper                                                                                                                                                              | —                                                                                                                                     |
-| Remove group                        | delete file + all children; remove the group's wiring call from `rootCmd()`                                                                                                                                              | If children exist (cascade vs refuse)                                                                                                 |
+| Remove group                        | delete file + all children; remove the group's wiring call from `zzRootCmd()`                                                                                                                                              | If children exist (cascade vs refuse)                                                                                                 |
 | Promote leaf → group                | drop `RunE` from leaf cmd literal; split logic into a new child file; add the new child's wiring call inside the (now-promoted) wrapper                                                                                  | Where original `RunE` body, `Args`, `Aliases`, `Example`, `PreRunE`, `PostRunE`, and flags go (parent persistent / new child / split) |
 | Demote group → leaf                 | inline child wiring into parent wrapper; give the cmd a `RunE`                                                                                                                                                           | If children exist (merge / refuse)                                                                                                   |
 | Move leaf under different parent    | rename file (`<old-parent>_<name>.go` → `<new-parent>_<name>.go`); rename wrapper and run func; remove the wiring call from the old parent wrapper and add it to the new one                                             | If new parent missing                                                                                                                 |
@@ -372,7 +379,7 @@ Use a closure adapter to forward captured flag values when needed, mirroring the
 
   Ask the user whether to hide the built-in command from help and completion — use `AskUserQuestion` when the tool is available, otherwise ask as a plain question in the response.
 
-  Hiding means setting on the root literal in `commands/root.go`:
+  Hiding means setting on the root literal in `commands/zz_root.go`:
 
   ```go
   CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true},
@@ -425,10 +432,10 @@ Framework-neutral anti-patterns live in [layout.md › Anti-patterns](layout.md#
 ### Mandatory pieces — never skip these
 
 - **Skipping `cmdsignals`.** Always generated for scaffold; `main.go` imports it.
-- **Skipping `loggerfactory`.** Always generated for scaffold; `root.go` imports it for `--log` / `--log-level` wiring.
+- **Skipping `loggerfactory`.** Always generated for scaffold; `zz_root.go` imports it for `--log` / `--log-level` wiring.
 - **Skipping `versioninfo`.** Always generated for scaffold; the module-root `version.go` imports it.
-- **Skipping `libver`, the module-root `version.go`, or `commands/version.go`.** All three are mandatory; `rootCmd()` wires `versionCmd(cmd)` unconditionally and the `--version` / `--version-json` flags dispatch to `runVersion`.
-- **Skipping the `config` subcommand.** `cmd/<name>/commands/config.go` is mandatory alongside `<name-without-separator>/config.go`; `rootCmd()` wires `configCmd(cmd, &flagConfig)` unconditionally.
+- **Skipping `libver`, the module-root `version.go`, or `commands/version.go`.** All three are mandatory; `zzRootCmd()` wires `versionCmd(cmd)` unconditionally and the `--version` / `--version-json` flags dispatch to `runVersion`.
+- **Skipping the `config` subcommand.** `cmd/<name>/commands/config.go` is mandatory alongside `<name-without-separator>/config.go`; `zzRootCmd()` wires `configCmd(cmd, &flagConfig)` unconditionally.
 
   It prints `LoadConfig` as JSON, or renders `--format` against it — via `cli.RenderConfig` in `<name-without-separator>/cli`, using the `internal/templateutil` func map. All three files (`cmd` wiring, `cli/config.go`, `internal/templateutil`) are part of the mandatory set; see [cobra-command-templates.md](cobra-command-templates.md#cmdnamecommandsconfiggo).
 - **Skipping `<name-without-separator>/config.go`.** Every cobra project carries it, even when `Config` starts with a single field.
@@ -439,6 +446,8 @@ Framework-neutral anti-patterns live in [layout.md › Anti-patterns](layout.md#
 - **Non-subcommand files in `commands/` without the `zz_` prefix.** Anything that isn't a single subcommand definition (shared helpers, package-internal types) MUST be `zz_<name>.go`.
 
   **Never use a leading `_`** — `cmd/go` ignores files starting with `_` or `.`, so they would silently never compile.
+
+- **Writing the root command to `commands/root.go` in a new project.** The root command is not a subcommand: its file is `commands/zz_root.go`, and its functions are `zzRootCmd()` and `runZzRoot`. `root.go`, `rootCmd`, and `runRoot` are reserved for a subcommand named `root`.
 
 - **A leaf file name whose trailing `_`-segment is a GOOS / GOARCH / `test` token** (e.g. `foo_windows.go`, `db_linux_amd64.go`, `db_test.go`). Go gives it an implicit build constraint, so the subcommand silently drops out of builds on other platforms — green on your host, missing elsewhere.
 
@@ -468,7 +477,7 @@ Framework-neutral anti-patterns live in [layout.md › Anti-patterns](layout.md#
 
 - **Reading env vars under `./cmd`.** No `os.Getenv`, no `os.LookupEnv`, no manual scanning of `os.Environ()`.
 
-  The only allowed env-var consumer reachable from `./cmd` is `loggerfactory.ReadEnv`, called from `root.go`'s `PersistentPreRun`; it owns the variable names.
+  The only allowed env-var consumer reachable from `./cmd` is `loggerfactory.ReadEnv`, called from `zz_root.go`'s `PersistentPreRun`; it owns the variable names.
 
   Every other env var lives in `./<name-without-separator>/config.go`.
 

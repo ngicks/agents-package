@@ -41,7 +41,7 @@ Scalars and slices overwrite; nested structs and maps deep-merge (see [Merge sem
 
   All env reads live in `<name-without-separator>/config.go`, where `caarlos0/env` parses them into `PartialConfig` (plus the one hand-read `{{NAME_UPPER}}_CONF` path in `configPath`).
 
-  Cobra interface: the single delegated exception reachable from `./cmd` is `loggerfactory.ReadEnv`, called from `root.go`'s `PersistentPreRun`; it owns the logger variable names.
+  Cobra interface: the single delegated exception reachable from `./cmd` is `loggerfactory.ReadEnv`, called from `zz_root.go`'s `PersistentPreRun`; it owns the logger variable names.
 
 - **The config file is read only in `config.go`.**
 - **Flags are bound in `./cmd`** and overlaid onto the loaded config in the run function — see [Flag overlay](#flag-overlay-the-flags-win-step-in-cmd) below.
@@ -210,7 +210,7 @@ func runServe(cmd *cobra.Command, args []string, flagConfig, flagAddr string, fl
 }
 ```
 
-Cobra interface: `--config` (the config-file path) is a **persistent flag on the root command**, declared once in `rootCmd()` and threaded to each config-loading run function as a `*string` parameter (the persistent-flag rule) — including the mandatory `config` subcommand, wired as `configCmd(cmd, &flagConfig)`.
+Cobra interface: `--config` (the config-file path) is a **persistent flag on the root command**, declared once in `zzRootCmd()` and threaded to each config-loading run function as a `*string` parameter (the persistent-flag rule) — including the mandatory `config` subcommand, wired as `configCmd(cmd, &flagConfig)`.
 Std interface: `-config` is one more entry in the top-level flag block.
 
 Implementors MAY rename it (e.g. `--conf`, `--config-file`) if `--config` would collide with a more-local flag name; keep the name consistent across the binary.

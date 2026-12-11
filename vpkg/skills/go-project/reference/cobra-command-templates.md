@@ -11,7 +11,7 @@ The service config source (`<name-without-separator>/config.go`) is in [config-s
 ## Contents
 
 - [`cmd/{{NAME}}/main.go`](#cmdnamemaingo) — signal wiring + process exit
-- [`cmd/{{NAME}}/commands/root.go`](#cmdnamecommandsrootgo) — `rootCmd()` + `Execute` + `runRoot`
+- [`cmd/{{NAME}}/commands/zz_root.go`](#cmdnamecommandszz_rootgo) — `zzRootCmd()` + `Execute` + `runZzRoot`
 - [`cmd/{{NAME}}/commands/<subcmd>.go`](#cmdnamecommandssubcmdgo-flat-leaf) (flat leaf)
 - [`cmd/{{NAME}}/commands/<parent>.go`](#cmdnamecommandsparentgo-parent-group--no-rune) (parent group)
 - [`cmd/{{NAME}}/commands/<parent>_<child>.go`](#cmdnamecommandsparent_childgo-nested-leaf) (nested leaf)
@@ -91,9 +91,9 @@ In that case, in the `errors.AsType` branch where `sigErr` is recovered, return 
 
 The recovery itself — `ctx.Err()` guard, cause via `context.Cause` — stays the same; only what `main` _does_ with `sigErr` changes.
 
-## `cmd/{{NAME}}/commands/root.go`
+## `cmd/{{NAME}}/commands/zz_root.go`
 
-Owns the root command and its `runRoot`.
+Owns the root command and its `runZzRoot`.
 
 The root wrapper delegates persistent log-flag registration to the `loggerfactory` helper and installs a `PersistentPreRun` hook that builds the logger and injects it into `cmd.Context()`.
 
@@ -115,10 +115,10 @@ import (
 )
 
 func Execute(ctx context.Context) error {
-	return rootCmd().ExecuteContext(ctx)
+	return zzRootCmd().ExecuteContext(ctx)
 }
 
-func rootCmd() *cobra.Command {
+func zzRootCmd() *cobra.Command {
 	var (
 		logConfig       *loggerfactory.Config
 		flagVersion     bool
@@ -144,7 +144,7 @@ func rootCmd() *cobra.Command {
 			if flagVersion || flagVersionJSON {
 				return runVersion(cmd, args, flagVersionJSON)
 			}
-			return runRoot(cmd, args)
+			return runZzRoot(cmd, args)
 		},
 	}
 
@@ -159,7 +159,7 @@ func rootCmd() *cobra.Command {
 
 	// TODO: declare additional root flags inside the `var (...)` block above
 	// and bind them with `cmd.PersistentFlags().<Type>Var(&flag, ...)`. Extend
-	// the RunE closure to forward captured values into runRoot.
+	// the RunE closure to forward captured values into runZzRoot.
 
 	// TODO: wire additional subcommands here, passing &flagConfig to the ones
 	// that load config, e.g.:
@@ -170,7 +170,7 @@ func rootCmd() *cobra.Command {
 	return cmd
 }
 
-func runRoot(cmd *cobra.Command, args []string) error {
+func runZzRoot(cmd *cobra.Command, args []string) error {
 	return cmd.Help()
 }
 ```
@@ -180,7 +180,7 @@ The TODO comments are markers for the implementor — leave them.
 The `versionCmd(cmd)` / `configCmd(cmd, &flagConfig)` calls, the `--version` / `--version-json` flags, and the persistent `--config` flag are **not** TODOs; they are always-present wiring for the two mandatory subcommands — [`version`](#cmdnamecommandsversiongo) and [`config`](#cmdnamecommandsconfiggo).
 
 The root `RunE` closure is the one closure that branches.
-It dispatches the two local version flags to `runVersion`, and runs `runRoot` otherwise.
+It dispatches the two local version flags to `runVersion`, and runs `runZzRoot` otherwise.
 Keep that branch and add nothing else to the closure.
 
 `--config` is persistent so every config-loading subcommand shares one flag; its value is threaded into those wrappers as `&flagConfig`.
@@ -203,7 +203,7 @@ The presence of either flag enables logging.
 
 When both are absent (and no env-var override applies), the logger is `slog.DiscardHandler`.
 
-`loggerfactory.RegisterFlags(cmd)` returns the logger-related `*Config` populated during flag parsing; `root.go` stores it and its `PersistentPreRun` first calls `loggerfactory.ReadEnv(logConfig, "{{NAME}}", os.Environ())` to layer env-var overrides on top of the parsed flag values, then calls `loggerfactory.BuildLogger(logConfig)` to construct the configured logger.
+`loggerfactory.RegisterFlags(cmd)` returns the logger-related `*Config` populated during flag parsing; `zz_root.go` stores it and its `PersistentPreRun` first calls `loggerfactory.ReadEnv(logConfig, "{{NAME}}", os.Environ())` to layer env-var overrides on top of the parsed flag values, then calls `loggerfactory.BuildLogger(logConfig)` to construct the configured logger.
 
 The env-var names are the helper's contract — `commands/` code passes the app name and the env slice and otherwise stays out of it.
 
@@ -241,7 +241,7 @@ func run{{SubPascal}}(cmd *cobra.Command, args []string) error {
 }
 ```
 
-After scaffolding, add `{{subCamel}}Cmd(cmd)` to `rootCmd()` (or the enclosing parent's wrapper if nested).
+After scaffolding, add `{{subCamel}}Cmd(cmd)` to `zzRootCmd()` (or the enclosing parent's wrapper if nested).
 
 ## `cmd/{{NAME}}/commands/<parent>.go` (parent group — no `RunE`)
 
@@ -307,14 +307,14 @@ Differences vs. flat:
 - Parent group has no `RunE` / `Args`.
 - Child file uses underscore between levels.
 - Child wrapper concatenates: `serverStartCmd`.
-- Child is wired from the **parent group's wrapper**, not from `rootCmd()`. 3-level follows the same pattern (`server_start_foo.go` is wired from inside `serverStartCmd`).
+- Child is wired from the **parent group's wrapper**, not from `zzRootCmd()`. 3-level follows the same pattern (`server_start_foo.go` is wired from inside `serverStartCmd`).
 
 A group may alternatively live as a `commands/<parent>/` subdirectory (its own package, exported `Cmd(parent)` boundary) — an allowed variant used only when the project already nests that way or the user asks. See [cli-cobra.md › Subdirectory-nested subcommands](cli-cobra.md#subdirectory-nested-subcommands-allowed-variant).
 
 ## `cmd/{{NAME}}/commands/version.go`
 
 The `version` subcommand is mandatory.
-`rootCmd()` wires it unconditionally, and the root's `--version` / `--version-json` flags dispatch to the same `runVersion`.
+`zzRootCmd()` wires it unconditionally, and the root's `--version` / `--version-json` flags dispatch to the same `runVersion`.
 `mytool --version` equals `mytool version`, and `mytool --version-json` equals `mytool version --json`.
 The version source (`internal/libver`, the root `version.go`, `internal/versioninfo`) is described in [versioning.md](versioning.md).
 
@@ -357,7 +357,7 @@ func runVersion(cmd *cobra.Command, args []string, asJSON bool) error {
 Differences from a regular flat-leaf:
 
 - File name (`version.go`) collides with the canonical `<sub>.go` mapping intentionally — `version` IS the canonical subcommand for that file.
-- Wired by `rootCmd()` unconditionally; do **not** add a TODO around the `versionCmd(cmd)` call.
+- Wired by `zzRootCmd()` unconditionally; do **not** add a TODO around the `versionCmd(cmd)` call.
 - Imports the module root package under the alias `root` for `ReadVersionDetail()`.
   It imports neither `internal/libver`, `internal/versioninfo`, nor the service package.
   The rendering lives in `versioninfo.Info`'s `WriteText` / `WriteJSON`, so `runVersion` only picks one.
@@ -367,7 +367,7 @@ Differences from a regular flat-leaf:
 ## `cmd/{{NAME}}/commands/config.go`
 
 The `config` subcommand is mandatory.
-`rootCmd()` wires it unconditionally via `configCmd(cmd, &flagConfig)`.
+`zzRootCmd()` wires it unconditionally via `configCmd(cmd, &flagConfig)`.
 It loads the configuration through `{{NAME}}.LoadConfig` (defaults < file < env) and prints it: indented JSON by default, or a Go `text/template` when `--format` / `-f` is given.
 
 The work splits across three files, keeping presentation out of `./cmd`:
@@ -460,7 +460,7 @@ func runConfig(cmd *cobra.Command, _ []string, flagConfig, flagFormat string) er
 
 Notes:
 
-- **Mandatory**, like `version`: `rootCmd()` calls `configCmd(cmd, &flagConfig)` unconditionally — no TODO around it.
+- **Mandatory**, like `version`: `zzRootCmd()` calls `configCmd(cmd, &flagConfig)` unconditionally — no TODO around it.
 
   The subcommand owns only the local `--format` flag; the config-path flag is the root's **persistent `--config`**, threaded in as a `*string` (the persistent-flag rule — never read it with `cmd.Flags().Get*`).
 
