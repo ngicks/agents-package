@@ -259,10 +259,13 @@ The project calls the external command only through that package.
 
 - One package wraps one command: `skopeo` → `internal/commwrap/skopeocli/`, `package skopeocli`.
 - `<command-name>` follows the no-separator rule of [Package name](#package-name-name-without-separator): `docker-compose` → `dockercomposecli/`.
-- The wrapper package owns the binary lookup, the argument construction, and the output parsing for its command.
+- The wrapper package owns the argument construction and the output parsing for its command.
 - Other packages import the wrapper. They never call `os/exec` for that command themselves.
 - Create `internal/commwrap/` only when the project runs an external command.
 - Multi-module: use the `internal/commwrap/` of the module whose code runs the command.
+
+The package contents follow [commwrap.md](commwrap.md): one file per wrapped subcommand, the copied help text, the option structs, and the version tracking.
+Read it before writing or updating a wrapper.
 
 ## Public RPC API (`api/`)
 

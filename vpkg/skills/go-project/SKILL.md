@@ -1,6 +1,6 @@
 ---
 name: go-project
-description: "Holds the general preferences for Go projects: libraries, services, and command-line tools alike. Decides the module layout (single module, or a multi-module mono-repo with a library module and a CLI module), package placement and naming, the service package and its method options, layered configuration, per-user directories, versioning, and release tags. For projects with a binary it also decides the CLI interface (standard-library flag in one flat main.go, or spf13/cobra with a commands/ tree). Use when creating, scaffolding, restructuring, or editing any Go project: adding a package or a module, placing a file, splitting a repository into Go modules, wiring config or user dirs, releasing a version, or editing anything under ./cmd such as subcommands and flags. Trigger phrases: 'new go project', 'scaffold go', 'go project layout', 'add a package', 'split into modules', 'scaffold cli', 'add subcommand', 'add flag to a command', 'edit cmd/'."
+description: "Holds the general preferences for Go projects: libraries, services, and command-line tools. Decides the module layout (single module, or a multi-module mono-repo), package placement and naming, the service package and its method options, layered configuration, per-user directories, wrappers around external commands (internal/commwrap), versioning, and release tags. For projects with a binary it also decides the CLI interface (standard-library flag, or spf13/cobra with a commands/ tree). Use when creating, scaffolding, restructuring, or editing any Go project: adding a package or a module, placing a file, splitting a repository into Go modules, wiring config or user dirs, wrapping or calling an external command from Go code, releasing a version, or editing anything under ./cmd such as subcommands and flags. Trigger phrases: 'new go project', 'scaffold go', 'go project layout', 'add a package', 'split into modules', 'scaffold cli', 'add subcommand', 'add flag to a command', 'edit cmd/', 'wrap a command'."
 ---
 
 # Go project preferences
@@ -14,6 +14,8 @@ Read only the reference files the task needs.
 ## Reference files
 
 - [reference/layout.md](reference/layout.md): single-module and multi-module layouts, the path mapping between them, main vs utility entry points, external command wrappers (`internal/commwrap/`), `api/`, package naming, service method options, framework-neutral anti-patterns.
+- [reference/commwrap.md](reference/commwrap.md): external command wrappers under `internal/commwrap/<command-name>cli/`. The package layout, the copied help text, option structs, the `Checked against` version line, `Added in` comments, and the re-scaffold procedure for a newer command version.
+  Read it before running an external command from Go code.
 - [reference/cli-std.md](reference/cli-std.md): the `std` interface. The flat `main.go` template, its file order, flags, splitting, and optional pieces.
 - [reference/cli-cobra.md](reference/cli-cobra.md): the `cobra` interface. Design rules, `commands/` file naming, edit operations, cobra anti-patterns.
 - [reference/cobra-command-templates.md](reference/cobra-command-templates.md): cobra code templates (`main.go`, `zz_root.go`, leaves, groups, `version`, `config`, `go.mod`).
