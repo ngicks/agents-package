@@ -20,7 +20,7 @@ So every `bd` invocation in this skill carries `--actor <actor>`, reads
 included, so the rule has no exceptions to remember.
 
 - The actor is `<agent>/<model>`: the agent harness name in lowercase
-  (`claude`, `codex`, `opencode`) and the model id it is running, joined
+  (`claude`, `codex`) and the model id it is running, joined
   by `/`. Examples: `claude/claude-fable-5-1`, `codex/gpt-5-codex`.
 - Use the model id as the harness reports it (its system prompt or
   configuration), not a marketing name; drop the `/<model>` part only when

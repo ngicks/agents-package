@@ -12,7 +12,7 @@ BEADS_ACTOR=<actor> scripts/bd-init.sh
 ```
 
 - The script is bundled in this skill's `scripts/` directory.
-- `<actor>` is `<agent>/<model>`: the agent harness in lowercase (`claude`, `codex`, `opencode`)
+- `<actor>` is `<agent>/<model>`: the agent harness in lowercase (`claude`, `codex`)
   and the model id it is running, e.g. `claude/claude-fable-5-1`.
   - Drop the `/<model>` part only when the model is genuinely unknown.
   - Never use the user's name.

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 sources=(ngicks/agents-package/bundle/myenv)
-targets="claude,codex,opencode"
+targets="claude,codex"
 
 if ! command -v apm >/dev/null 2>&1; then
   echo "apm not found; install it first, e.g. 'mise use -g pipx:apm-cli' or 'pipx install apm-cli'" >&2

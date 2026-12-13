@@ -32,7 +32,7 @@ for the exact field mapping and every command this skill uses.
 
 - Pass `--actor <actor>` on every `bd` invocation, reads included, so the
   audit trail names the agent instead of the git user. The actor is
-  `<agent>/<model>`: the agent harness (`claude`, `codex`, `opencode`) and
+  `<agent>/<model>`: the agent harness (`claude`, `codex`) and
   the model id it is running, e.g. `claude/claude-fable-5-1`; drop the
   `/<model>` part only when the model is genuinely unknown. Never use the
   user's name. See [reference/beads.md](reference/beads.md) for details.

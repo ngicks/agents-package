@@ -4,7 +4,6 @@
 /.agents/
 /.github/
 /.cursor/
-/.opencode/
 /apm.lock.yaml
 
 # APM dependencies

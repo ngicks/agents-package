@@ -12,7 +12,7 @@ The database is shared by every git worktree and travels with `bd dolt push`, so
 ## Before any command
 
 - Pass `--actor <actor>` on every `bd` invocation, reads included.
-  - The actor is `<agent>/<model>`: the agent harness in lowercase (`claude`, `codex`, `opencode`)
+  - The actor is `<agent>/<model>`: the agent harness in lowercase (`claude`, `codex`)
     and the model id it is running, e.g. `claude/claude-fable-5-1`.
   - Drop the `/<model>` part only when the model is genuinely unknown.
   - Never use the user's name.

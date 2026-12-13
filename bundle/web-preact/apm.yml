@@ -5,7 +5,6 @@ author: ngicks
 targets:
   - claude
   - codex
-  - opencode
 dependencies:
   apm:
     - git: github.com/ngicks/agents-package

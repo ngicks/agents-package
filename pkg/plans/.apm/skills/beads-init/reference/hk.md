@@ -24,9 +24,9 @@ logic; there is no separate script.
   no raw `hk install` outside the script.
 - The step detects the agent on its own — never set an environment
   variable or add the trailer by hand. It walks the process ancestry for
-  `claude`, `codex`, `opencode`, or `dsh` (nearest wins, so an agent nested
+  `claude`, `codex`, or `dsh` (nearest wins, so an agent nested
   inside another is the one recorded), and falls back to the
-  `CODEX_THREAD_ID`, `OPENCODE`, and `CLAUDECODE` environment variables in
+  `CODEX_THREAD_ID` and `CLAUDECODE` environment variables in
   that order because the Codex sandbox hides the process tree.
 - The step reads the model from the harness's own session records, because
   no harness exports it to child processes.
@@ -35,16 +35,12 @@ logic; there is no separate script.
   |---|---|---|---|
   | `claude` | latest assistant message in the session transcript, found by `CLAUDE_CODE_SESSION_ID` | `effort` from `CLAUDE_EFFORT` | `claude/claude-fable-5-2 effort=medium` |
   | `codex` | latest `turn_context` in the rollout file, found by `CODEX_THREAD_ID` | `effort` | `codex/gpt-5-codex effort=high` |
-  | `opencode` | latest assistant message in `opencode.db` for a session started in the worktree or the repository root; needs `python3` | `variant` | `opencode/deepseek/deepseek-chat variant=max` |
   | `dsh` | none yet | none | `dsh/unknown` |
 
 - A model the step cannot read is written as `<harness>/unknown`. The
   commit never fails because of the trailer.
-- Known limits:
-  - A Claude Code subagent shares its parent's session id, so its commits
-    carry the parent's model.
-  - opencode exports no session id, so two sessions in one repository
-    cannot be told apart; the newest one wins.
+- Known limit: a Claude Code subagent shares its parent's session id, so
+  its commits carry the parent's model.
 - A human committing from a plain shell gets no trailer. Amend and reword
   keep a single trailer, replaced with the amending agent's; merge and
   squash messages are left untouched.
