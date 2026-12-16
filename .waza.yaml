@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/microsoft/waza/main/schemas/config.schema.json
+
+# Size limits for skill markdown, checked with:
+#
+#	waza tokens check --strict
+#
+# waza counts with its embedded BPE tokenizer, not with the tokenizer of the
+# model that reads the skill. The numbers are a stable size unit for catching
+# growth, not a context budget. The built-in defaults (500 for SKILL.md, 2000
+# for a reference file) fail every file here, so the limits are set by hand.
+tokens:
+  warningThreshold: 4000
+  fallbackLimit: 6500
+  limits:
+    defaults:
+      "SKILL.md": 5000
+      "**/SKILL.md": 5000
+      "**/*.md": 6500
+paths:
+  skills: vpkg/skills/
