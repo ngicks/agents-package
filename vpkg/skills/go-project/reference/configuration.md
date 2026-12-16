@@ -1,12 +1,12 @@
-# Service configuration (model & rendering)
+# Service configuration model
 
 Configuration merges four layers, lowest to highest: defaults < config file < environment < flags.
 `<name-without-separator>/config.go` (source in [config-source.md](config-source.md)) implements the first three; the CLI overlays explicitly-set flags.
-This file also holds the config renderer that prints the resolved result.
+[config-rendering.md](config-rendering.md) holds the config renderer that prints the resolved result.
 
 Cobra interface: `config.go` and the `config` subcommand are mandatory (template in [cobra-command-templates.md](cobra-command-templates.md#cmdnamecommandsconfiggo)).
 Std interface: both are optional and added on request (see [cli-std.md › Optional pieces](cli-std.md#optional-pieces)).
-Multi-module: `config.go` lives at the library module root (see [layout.md › Path mapping](layout.md#path-mapping-in-a-multi-module-repository)).
+Multi-module: `config.go` lives at the library module root (see [multi-module.md › Path mapping](multi-module.md#path-mapping-in-a-multi-module-repository)).
 
 ## Contents
 
@@ -17,7 +17,7 @@ Multi-module: `config.go` lives at the library module root (see [layout.md › P
 - [Config-file path resolution](#config-file-path-resolution)
 - [Flag overlay (the flags-win step, in `./cmd`)](#flag-overlay-the-flags-win-step-in-cmd)
 - [Lint, growth, and adding a field](#lint-growth-and-adding-a-field)
-- [Config rendering (`RenderConfig` and `templateutil`)](#config-rendering-renderconfig-and-templateutil)
+- [Anti-patterns](#anti-patterns)
 
 ## Service package & configuration
 
@@ -33,7 +33,7 @@ Each layer overlays the previous one **field by field** through one primitive, `
 
 Scalars and slices overwrite; nested structs and maps deep-merge (see [Merge semantics](#merge-semantics-partialconfigapply)).
 
-(`loggerfactory` is the one deliberate exception: for the _logger_ config only, it layers env _over_ flags.)
+The logger config is the one deliberate exception: it layers env _over_ flags (see [logging.md](logging.md#flags-and-environment-variables)).
 
 ### Where each input is read
 
@@ -41,7 +41,7 @@ Scalars and slices overwrite; nested structs and maps deep-merge (see [Merge sem
 
   All env reads live in `<name-without-separator>/config.go`, where `caarlos0/env` parses them into `PartialConfig` (plus the one hand-read `{{NAME_UPPER}}_CONF` path in `configPath`).
 
-  Cobra interface: the single delegated exception reachable from `./cmd` is `loggerfactory.ReadEnv`, called from `zz_root.go`'s `PersistentPreRun`; it owns the logger variable names.
+  The single delegated exception reachable from `./cmd` is the logger helper's `ReadEnv`, called from `newLogger` in the project's logger factory (`commands/zz_logger.go` or the std `zzlogger.go`). The helper owns the logger variable names.
 
 - **The config file is read only in `config.go`.**
 - **Flags are bound in `./cmd`** and overlaid onto the loaded config in the run function — see [Flag overlay](#flag-overlay-the-flags-win-step-in-cmd) below.
@@ -106,7 +106,7 @@ A slice is a single ordered value — a partial overlay of half its elements is 
 
 `PartialConfig` mirrors each as: `*T` for a scalar, a **value** `PartialXxx` for a nested struct (with its own `Apply` — value, not pointer, so `caarlos0/env` recurses into it), and a plain `map`/slice for maps/slices — their nil zero already encodes "absent."
 
-Keep the structs' json/yaml/env tags in sync, and tag every `PartialConfig` field `,omitzero` on json (Go 1.24+) so a marshaled partial stays sparse while still preserving explicit empty `[]`/`{}` — `,omitzero`, not `,omitempty` (which would drop them; see [Anti-patterns](layout.md#configuration-model)).
+Keep the structs' json/yaml/env tags in sync, and tag every `PartialConfig` field `,omitzero` on json (Go 1.24+) so a marshaled partial stays sparse while still preserving explicit empty `[]`/`{}` — `,omitzero`, not `,omitempty` (which would drop them; see [Anti-patterns](#anti-patterns)).
 
 **Why the mirror is universal, not an escalation.** Every `config.go` carries `PartialConfig`, even when no field is zero-meaningful.
 
@@ -250,164 +250,56 @@ Env-settability is now just a tag — no loader code or constant to add.
 
 No "is this zero-meaningful?" decision is needed.
 
-## Config rendering (`RenderConfig` and `templateutil`)
+## Anti-patterns
 
-`RenderConfig` prints the resolved configuration as indented JSON, or renders a Go `text/template` against it.
-Two files implement it:
+- **Decoding the config file (or env) into a defaults-populated struct.** Decode into a **fresh zero `PartialConfig`** (all `nil`) and let `Apply` do the merge.
 
-- `{{NAME}}/cli/config.go`: `RenderConfig` and `TemplateFuncHelp`. Presentation lives here, so `./cmd` only loads the config and writes the output to stdout.
-- `internal/templateutil/templateutil.go`: the shared template `FuncMap` (`json`, plus any project-specific helpers) and its single-source-of-truth help (`FuncDocs` / `FuncHelp`).
+  Unmarshaling JSON into an already-populated struct hits the v1 `encoding/json` merge edge cases; keep `unmarshalConfigFile` decode-only.
 
-Callers:
+- **Decoding the file straight into `Config`, or hand-rolling per-layer overlay code.** The file and env both decode/build into `PartialConfig` and merge through the one `Apply` method.
 
-- Cobra interface: the mandatory `config` subcommand ([template](cobra-command-templates.md#cmdnamecommandsconfiggo)) calls `RenderConfig` with its `--format` value.
-- Std interface: an optional `-print-config` flag calls `RenderConfig(os.Stdout, cfg, "")`.
+  Do not write separate `if x != "" { cfg.X = x }` overlay loops per layer — that is the duplicated, drift-prone ceremony `Apply` exists to replace.
 
-Why a shared `templateutil`: nearly every `--format` template wants at least `json` (to dump a sub-value as JSON), and keeping the func docs beside the func map means the command help can't drift from what the templates actually expose — `TemplateFuncHelp` reads straight from `FuncDocs`.
+  `Config` is materialized-only; nothing decodes into it.
 
-Multi-module: `{{NAME}}/cli/config.go` becomes `<name>cli/cli/config.go`, importing `<base>/<name>lib` for `Config`; `internal/templateutil` lives in the CLI module.
+- **Getting the merge kind wrong in `Apply`.** Scalars and slices **overwrite** (a non-nil incoming value replaces); nested structs and maps **deep-merge** (recurse / key-union).
 
-### `{{NAME}}/cli/config.go` (presentation)
+  Do not element-wise-merge a slice, and do not blind-overwrite a nested sub-config or map (that silently clears the user's other keys).
 
-```go
-// Package cli holds {{NAME}}'s CLI-presentation code — rendering resolved
-// configuration and other terminal output. The ./cmd wiring layer calls into
-// this package and returns its error; presentation logic never lives under
-// ./cmd itself.
-package cli
+  Allocate a fresh map when merging so `Apply` does not mutate its base.
+- **Putting pointers on `Config` fields.** `Config` is the materialized type — value fields only; it always holds a concrete, fully-merged value.
 
-import (
-	"encoding/json"
-	"fmt"
-	"io"
-	"text/template"
+  The present/absent distinction lives in `PartialConfig` (`*T`, `*PartialSub`, nil map/slice), never in `Config`.
 
-	"{{MODULE}}/internal/templateutil"
-	"{{MODULE}}/{{NAME}}"
-)
+  (Sole exception: a field the _service_ genuinely needs as three-state at runtime, with no sensible default.)
 
-// TemplateFuncHelp returns the aligned help block for the helper functions
-// available to a --format template, the same set every template renderer
-// exposes. Command help embeds it so the docs cannot drift from
-// templateutil.FuncMap.
-func TemplateFuncHelp() string {
-	return templateutil.FuncHelp()
-}
+- **Letting `Config` and `PartialConfig` drift.** They mirror each other field-for-field with identical json tags (and each nested `Sub` / `PartialSub` pair likewise).
 
-// RenderConfig writes the resolved configuration to w.
-//
-// With format == "" it writes indented JSON. Otherwise format is parsed as a Go
-// text/template and executed against cfg (field paths use the Go field names,
-// e.g. {{.Addr}}); it sees the shared templateutil.FuncMap helpers (json, ...).
-// Either form is terminated with a trailing newline. A malformed or failing
-// template is returned as an error attributed to the --format flag.
-func RenderConfig(w io.Writer, cfg {{NAME}}.Config, format string) error {
-	if format != "" {
-		tmpl, err := template.New("config").
-			Funcs(templateutil.FuncMap()).
-			Parse(format)
-		if err != nil {
-			return fmt.Errorf("--format: %w", err)
-		}
-		if err := tmpl.Execute(w, cfg); err != nil {
-			return fmt.Errorf("--format: %w", err)
-		}
-		fmt.Fprintln(w)
-		return nil
-	}
+  Adding a field means touching both, plus the `Apply` line and the env read — see the [add-a-field checklist](#lint-growth-and-adding-a-field).
 
-	b, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return err
-	}
-	fmt.Fprintln(w, string(b))
-	return nil
-}
-```
+- **Using `,omitempty` on `PartialConfig`'s JSON tag.** The JSON tag uses `,omitzero` (Go 1.24+): `,omitempty` drops a non-nil empty slice/map on marshal — erasing the "present, overwrite with empty" signal — and an untagged field serializes every absent field as explicit `null`.
 
-### `internal/templateutil/templateutil.go` (shared template funcs)
+  `,omitzero` drops only true absence (nil) and keeps explicit zeros.
 
-Generic and reusable — no project identifiers. `json` is the baseline (nearly every template needs it); add project-specific helpers (`env`, `quote`, `which`, …) to **both** `FuncMap` and `FuncDocs`, which a test keeps in lockstep.
+  (The YAML tag _must_ use `,omitempty` because YAML has no `omitzero`; that's an accepted limitation — JSON is the faithful medium for serializing a partial. `Config` itself takes no omit option on either tag, since config rendering prints the full resolved config.)
+- **Giving config fields only one format's tags.** Every `Config` / `PartialConfig` field carries **both** `json:` and `yaml:` tags, even in a single-format project, so adopting or switching format never touches the field set.
 
-```go
-// Package templateutil centralizes the [text/template] helpers shared by every
-// template-rendering call site (the config subcommand's --format, and any other
-// renderer a project adds). One func map means every template sees the same
-// functions; one FuncDocs means the help text cannot drift.
-package templateutil
+  Omitting the `yaml:` tag makes a YAML key silently fall back to Go's field-name casing.
 
-import (
-	"encoding/json"
-	"fmt"
-	"strings"
-	"text/template"
-)
+- **Loading and blending more than one config file.** There is exactly one config file per run.
 
-// FuncMap returns the template function map shared across the project's template
-// renderers. A fresh map is returned on each call so callers may mutate it
-// without affecting one another.
-//
-//	json VALUE   → VALUE marshaled as indented JSON
-//
-// Almost every consumer needs json at minimum (dump a sub-value); add
-// project-specific helpers (env, quote, which, ...) here and document each in
-// FuncDocs.
-func FuncMap() template.FuncMap {
-	return template.FuncMap{
-		"json": JSON,
-	}
-}
+  In _both_ mode, `configPath` returns the first existing of `config.yaml` → `config.yml` → `config.json` (YAML wins) and stops; do **not** read several and merge them.
 
-// FuncDoc documents a single helper exposed by FuncMap.
-type FuncDoc struct {
-	Name  string // bare function name as registered in FuncMap
-	Usage string // name plus argument placeholders, e.g. "json VALUE"
-	Desc  string // one-line human description
-}
+  The layering is `defaults < (one) file < env < flags`, never `defaults < json-file < yaml-file`.
 
-// FuncDocs returns documentation for every helper in FuncMap, in a stable
-// display order. It is the single source of truth behind FuncHelp and the
-// command help text; keep it in sync with FuncMap (guarded by a test).
-func FuncDocs() []FuncDoc {
-	return []FuncDoc{
-		{Name: "json", Usage: "json VALUE", Desc: "VALUE marshaled as indented JSON"},
-	}
-}
+- **Binding service-config flags directly into `Config` (`&cfg.Field`).** That lets a flag's default clobber file/env values, inverting the `defaults < file < env < flags` order.
 
-// FuncHelp renders FuncDocs as an aligned, indented block for embedding in
-// command help text. Each line is "  <usage>  <desc>" with the usage column
-// padded to a common width; the block ends with a trailing newline.
-func FuncHelp() string {
-	docs := FuncDocs()
-	width := 0
-	for _, d := range docs {
-		width = max(width, len(d.Usage))
-	}
-	var b strings.Builder
-	for _, d := range docs {
-		fmt.Fprintf(&b, "  %-*s  %s\n", width, d.Usage, d.Desc)
-	}
-	return b.String()
-}
+  Bind to locals and overlay only the explicitly-set ones — see [Flag overlay](#flag-overlay-the-flags-win-step-in-cmd). (The logger config is the lone env-over-flags exception.)
 
-// JSON marshals v as indented JSON. Handy in a --format template to dump a
-// sub-struct, e.g. {{ json .Server }}.
-func JSON(v any) (string, error) {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	return string(b), nil
-}
-```
+- **Hand-building the config path as `$HOME/.config/...`.** Use `os.UserConfigDir()` — it honors `$XDG_CONFIG_HOME` and is platform-native on macOS / Windows.
 
-Notes:
+  Resolution order: `--config` flag, then `$<NAME>_CONF`, then `os.UserConfigDir()`.
 
-- **`--format`** renders against the `Config` value with Go `text/template` and the shared helpers: e.g. `-f '{{.Port}}'` prints just the port, `-f '{{ json .Server }}'` dumps a sub-struct as JSON. An empty format string prints indented JSON (which is why `Config` carries JSON tags).
+- **Writing app files into a `~/.<name>/` home-dir dotdir, or hand-building any other XDG path (`$HOME/.cache/...`, `$HOME/.local/share/...`).** The home directory takes no per-app subdirectory at all — `~/.<name>` is the legacy layout the XDG spec replaces.
 
-  The default output stays **JSON even in a YAML project** — it needs no extra dependency and is valid YAML; swap `json.MarshalIndent` for `yaml.Marshal` in `RenderConfig` if you prefer YAML output.
-
-- **What it shows**: the `defaults < file < env` layers — _not_ a specific service command's flag overrides, which are applied per-command in that command's run function.
-- **`templateutil` is `internal` and shared.** It is the one place template helpers live, so every renderer exposes the same funcs. `FuncMap` ↔ `FuncDocs` are kept in lockstep by a test (mirror crabswarm's `TestFuncDocs_MatchesFuncMap`).
-- **Secrets**: if `Config` carries credentials, give it a `MarshalJSON` that redacts them (or omit those fields) — rendering prints to stdout, and the `json` helper routes through the marshaler too.
-- If the project name is not a valid Go identifier, the `<name-without-separator>` directory is already its sanitized form (see [layout.md › Package name](layout.md#package-name-name-without-separator)), so the imports need no alias — `import "{{MODULE}}/mytool"` and `"{{MODULE}}/mytool/cli"`.
+  Resolve cache via `os.UserCacheDir()`, and data / state / runtime via the `internal/scaffolding/userdir` helper, appending `/<name>` in the app-specific layer — see [user-dirs.md](user-dirs.md).

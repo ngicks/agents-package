@@ -4,14 +4,15 @@ These templates build the cobra interface: the entrypoint, the root command, the
 Strictly follow the order of elements in each template. Do not reorder.
 
 The templates use single-module paths and placeholders.
-In a multi-module repository, translate `{{MODULE}}` imports and file paths with [layout.md › Path mapping](layout.md#path-mapping-in-a-multi-module-repository).
+In a multi-module repository, translate `{{MODULE}}` imports and file paths with [multi-module.md › Path mapping](multi-module.md#path-mapping-in-a-multi-module-repository).
 The rules behind these templates live in [cli-cobra.md](cli-cobra.md).
 The service config source (`<name-without-separator>/config.go`) is in [config-source.md](config-source.md).
+The logger factory `commands/zz_logger.go` is in [logging.md](logging.md#cmdnamecommandszz_loggergo).
 
 ## Contents
 
-- [`cmd/{{NAME}}/main.go`](#cmdnamemaingo) — signal wiring + process exit
-- [`cmd/{{NAME}}/commands/zz_root.go`](#cmdnamecommandszz_rootgo) — `zzRootCmd()` + `Execute` + `runZzRoot`
+- [`cmd/{{NAME}}/main.go`](#cmdnamemaingo) — signal wiring + exit status
+- [`cmd/{{NAME}}/commands/zz_root.go`](#cmdnamecommandszz_rootgo) — `Execute` (error reporting) + `zzRootCmd()` + `runZzRoot`
 - [`cmd/{{NAME}}/commands/<subcmd>.go`](#cmdnamecommandssubcmdgo-flat-leaf) (flat leaf)
 - [`cmd/{{NAME}}/commands/<parent>.go`](#cmdnamecommandsparentgo-parent-group--no-rune) (parent group)
 - [`cmd/{{NAME}}/commands/<parent>_<child>.go`](#cmdnamecommandsparent_childgo-nested-leaf) (nested leaf)
@@ -29,26 +30,18 @@ It builds the root context with `cmdsignals.NotifyContext` — `atomicsignal.Not
 
 Do **not** revert to the stdlib `signal.NotifyContext` in a cobra project — the helper's variant is what lets a subcommand temporarily divert signals to a child process via `n.Swap` / `n.Restore` (see [cli-cobra.md › Signal diversion](cli-cobra.md#signal-diversion)).
 
-When a signal triggered the shutdown, `Execute` returns the bare `context.Canceled` sentinel; `main` recovers the real reason from `context.Cause(ctx)` as a `*cmdsignals.SignalReceivedError` (via `errors.AsType`, Go 1.26+) so the printed message names the signal instead of the opaque `context canceled`. `SignalReceivedError` is a stable re-export (type alias) of `atomicsignal.SignalReceivedError`, so `main.go` does not import atomicsignal directly.
-
-The guard is `errors.Is(err, ctx.Err())`, **not** the bare `context.Canceled` sentinel: `context.Canceled` is a public value any code may return without this context being cancelled, whereas `ctx.Err()` is non-nil only when _this_ ctx was genuinely cancelled.
-
-It is checked **before** `cancel(nil)` — that cleanup call would otherwise set `ctx.Err()` itself and manufacture a false positive.
-
-The error is otherwise written unconditionally to stderr because logging is opt-in via `--log` / `--log-level`.
+`commands.Execute` reports every error through the logger. `main` only maps a non-nil error to exit status 1.
 
 ```go
 package main
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"os"
 	"sync"
 
 	"{{MODULE}}/cmd/{{NAME}}/commands"
-	"{{MODULE}}/internal/cmdsignals"
+	"{{MODULE}}/internal/scaffolding/cmdsignals"
 )
 
 func main() {
@@ -59,68 +52,78 @@ func main() {
 
 	err := commands.Execute(ctx)
 
-	// Check before cancel(nil) below — that call would set ctx.Err() and
-	// manufacture a false positive.
-	if err != nil && errors.Is(err, ctx.Err()) {
-		if sigErr, ok := errors.AsType[*cmdsignals.SignalReceivedError](context.Cause(ctx)); ok {
-			err = sigErr
-		}
-	}
-
 	cancel(nil)
 	n.Stop()
 	wg.Wait()
 
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 }
 ```
 
-Emit `main.go` verbatim — do **not** add comments beyond the single `// Check before cancel(nil)` one.
-
-- The prose above (goroutine lifetime, guard rationale, cause recovery) is documentation for **you**, the editing agent.
-- Restating it as comments in the generated file is redundant noise; the one kept comment marks the only ordering constraint the code cannot show.
-
-The template treats a signal as an error (prints it, exits non-zero).
-
-That is just one policy: **callers may instead treat signal cancellation as a normal exit, per an application-specific decision** — e.g. a graceful shutdown where `SIGINT` / `SIGTERM` is the expected stop button.
-
-In that case, in the `errors.AsType` branch where `sigErr` is recovered, return cleanly (print nothing, or a terse notice, and skip `os.Exit(1)`) rather than falling through to the error report; some tools additionally map the signal to the conventional `128 + signum` exit code (`sigErr.Sig`).
-
-The recovery itself — `ctx.Err()` guard, cause via `context.Cause` — stays the same; only what `main` _does_ with `sigErr` changes.
+Emit `main.go` verbatim and add no comments.
+The prose above documents the goroutine lifetime for **you**, the editing agent.
 
 ## `cmd/{{NAME}}/commands/zz_root.go`
 
-Owns the root command and its `runZzRoot`.
+Owns the root command, `Execute`, and `runZzRoot`.
 
-The root wrapper delegates persistent log-flag registration to the `loggerfactory` helper and installs a `PersistentPreRun` hook that builds the logger and injects it into `cmd.Context()`.
+- `PersistentPreRun` builds the logger with `newLogger` from [`zz_logger.go`](logging.md#cmdnamecommandszz_loggergo) and stores the logger-carrying context on the executed command.
+- `Execute` is the one place an error reaches the user.
+  It runs the tree with `ExecuteContextC`, recovers the signal cause, and logs the error as one `slog` error record.
+  The logger comes from the executed command's context. An error raised before `PersistentPreRun` (flag parse, unknown subcommand, argument validation) finds no logger there and goes through `fallbackLogger`.
+  See [logging.md › Error path](logging.md#error-path).
 
-There is **no** logger glue file under `commands/` — all of it lives in `{{MODULE}}/internal/loggerfactory`.
+When a signal triggered the shutdown, the command returns the bare `context.Canceled` sentinel.
+`Execute` recovers the real reason from `context.Cause(ctx)` as a `*cmdsignals.SignalReceivedError` (via `errors.AsType`, Go 1.26+), so the record names the signal.
+`SignalReceivedError` is a stable re-export of `atomicsignal.SignalReceivedError`.
+
+- The guard is `errors.Is(err, ctx.Err())`. `context.Canceled` is a public value any code may return. `ctx.Err()` is non-nil only when _this_ ctx was cancelled.
+- `main` calls `cancel(nil)` after `Execute` returns, so the guard never sees a cleanup cancellation.
+- The template treats a signal as an error. An application may treat it as a normal exit instead, e.g. when `SIGINT` / `SIGTERM` is the expected stop button.
+  Then the `errors.AsType` branch returns `nil` (optionally after an info record). A tool that maps the signal to exit code `128 + signum` returns `sigErr` and lets `main` read `sigErr.Sig`.
 
 ```go
 package commands
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
-	"os"
 
 	"github.com/ngicks/go-common/contextkey"
 	"github.com/spf13/cobra"
 
-	"{{MODULE}}/internal/loggerfactory"
+	"{{MODULE}}/internal/scaffolding/cmdsignals"
+	"{{MODULE}}/internal/scaffolding/cobralogger"
 )
 
 func Execute(ctx context.Context) error {
-	return zzRootCmd().ExecuteContext(ctx)
+	cmd, err := zzRootCmd().ExecuteContextC(ctx)
+	if err == nil {
+		return nil
+	}
+
+	// main cancels ctx only after Execute returns, so ctx.Err() reports a
+	// genuine cancellation here.
+	if errors.Is(err, ctx.Err()) {
+		if sigErr, ok := errors.AsType[*cmdsignals.SignalReceivedError](context.Cause(ctx)); ok {
+			err = sigErr
+		}
+	}
+
+	logger, ok := contextkey.ValueSlogLogger(cmd.Context())
+	if !ok {
+		_, logger = fallbackLogger(ctx)
+	}
+	logger.ErrorContext(ctx, "command failed", slog.Any("error", err))
+	return err
 }
 
 func zzRootCmd() *cobra.Command {
 	var (
-		logConfig       *loggerfactory.Config
+		logConfig       *cobralogger.Config
 		flagVersion     bool
 		flagVersionJSON bool
 		flagConfig      string
@@ -133,12 +136,8 @@ func zzRootCmd() *cobra.Command {
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,
 		PersistentPreRun: func(cmd *cobra.Command, args []string) {
-			if err := loggerfactory.ReadEnv(logConfig, "{{NAME}}", os.Environ()); err != nil {
-				fmt.Fprintln(os.Stderr, "warning:", err)
-			}
-			logger := loggerfactory.BuildLogger(logConfig)
-			slog.SetDefault(logger)
-			cmd.SetContext(contextkey.WithSlogLogger(cmd.Context(), logger))
+			ctx, _ := newLogger(cmd.Context(), logConfig)
+			cmd.SetContext(ctx)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if flagVersion || flagVersionJSON {
@@ -148,7 +147,7 @@ func zzRootCmd() *cobra.Command {
 		},
 	}
 
-	logConfig = loggerfactory.RegisterFlags(cmd)
+	logConfig = registerLogFlags(cmd)
 	cmd.Flags().BoolVar(&flagVersion, "version", false, "alias for the version subcommand")
 	cmd.Flags().BoolVar(&flagVersionJSON, "version-json", false, "alias for version --json")
 	cmd.MarkFlagsMutuallyExclusive("version", "version-json")
@@ -185,27 +184,8 @@ Keep that branch and add nothing else to the closure.
 
 `--config` is persistent so every config-loading subcommand shares one flag; its value is threaded into those wrappers as `&flagConfig`.
 
-The `loggerfactory` helper (see [Helper catalog](workflows.md#helper-catalog)) owns logger config, the persistent log flags, the env-var override reader, and the `BuildLogger` constructor.
-
-Logging is **opt-in** via two persistent flags declared with `pflag.BoolFunc` (presence enables, optional `=value` overrides the default):
-
-- `--log[=text|json]` — enables logging; chooses format.
-
-  Default format when `--log` is given without a value: `json`. Values are case-insensitive.
-
-- `--log-level[=trace|debug|info|warn|error|fatal]` — enables logging; chooses level.
-
-  Default level when `--log-level` is given without a value: `info`.
-
-  Levels map to `slog.Level` values: `trace`=-8, `debug`=-4, `info`=0, `warn`=4, `error`=8, `fatal`=12. Values are case-insensitive.
-
-The presence of either flag enables logging.
-
-When both are absent (and no env-var override applies), the logger is `slog.DiscardHandler`.
-
-`loggerfactory.RegisterFlags(cmd)` returns the logger-related `*Config` populated during flag parsing; `zz_root.go` stores it and its `PersistentPreRun` first calls `loggerfactory.ReadEnv(logConfig, "{{NAME}}", os.Environ())` to layer env-var overrides on top of the parsed flag values, then calls `loggerfactory.BuildLogger(logConfig)` to construct the configured logger.
-
-The env-var names are the helper's contract — `commands/` code passes the app name and the env slice and otherwise stays out of it.
+`registerLogFlags(cmd)`, `newLogger`, and `fallbackLogger` live in the project-owned `commands/zz_logger.go`.
+The log flags, the env vars, and that file's template are in [logging.md](logging.md).
 
 ## `cmd/{{NAME}}/commands/<subcmd>.go` (flat leaf)
 
@@ -309,14 +289,14 @@ Differences vs. flat:
 - Child wrapper concatenates: `serverStartCmd`.
 - Child is wired from the **parent group's wrapper**, not from `zzRootCmd()`. 3-level follows the same pattern (`server_start_foo.go` is wired from inside `serverStartCmd`).
 
-A group may alternatively live as a `commands/<parent>/` subdirectory (its own package, exported `Cmd(parent)` boundary) — an allowed variant used only when the project already nests that way or the user asks. See [cli-cobra.md › Subdirectory-nested subcommands](cli-cobra.md#subdirectory-nested-subcommands-allowed-variant).
+A group may alternatively live as a `commands/<parent>/` subdirectory (its own package, exported `Cmd(parent)` boundary) — an allowed variant used only when the project already nests that way or the user asks. See [cobra-naming.md › Subdirectory-nested subcommands](cobra-naming.md#subdirectory-nested-subcommands-allowed-variant).
 
 ## `cmd/{{NAME}}/commands/version.go`
 
 The `version` subcommand is mandatory.
 `zzRootCmd()` wires it unconditionally, and the root's `--version` / `--version-json` flags dispatch to the same `runVersion`.
 `mytool --version` equals `mytool version`, and `mytool --version-json` equals `mytool version --json`.
-The version source (`internal/libver`, the root `version.go`, `internal/versioninfo`) is described in [versioning.md](versioning.md).
+The version source (`internal/scaffolding/libver`, the root `version.go`, `internal/scaffolding/versioninfo`) is described in [versioning.md](versioning.md).
 
 ```go
 package commands
@@ -359,7 +339,7 @@ Differences from a regular flat-leaf:
 - File name (`version.go`) collides with the canonical `<sub>.go` mapping intentionally — `version` IS the canonical subcommand for that file.
 - Wired by `zzRootCmd()` unconditionally; do **not** add a TODO around the `versionCmd(cmd)` call.
 - Imports the module root package under the alias `root` for `ReadVersionDetail()`.
-  It imports neither `internal/libver`, `internal/versioninfo`, nor the service package.
+  It imports neither `internal/scaffolding/libver`, `internal/scaffolding/versioninfo`, nor the service package.
   The rendering lives in `versioninfo.Info`'s `WriteText` / `WriteJSON`, so `runVersion` only picks one.
 - Multi-module: `{{MODULE}}` is the CLI module `<base>/<name>cli`, so the command prints the CLI module's version.
 - `version` and `config` together cover the always-present subcommands; [`config.go`](#cmdnamecommandsconfiggo) is the one `commands/` file that imports `{{NAME}}` directly.
@@ -373,8 +353,8 @@ It loads the configuration through `{{NAME}}.LoadConfig` (defaults < file < env)
 The work splits across three files, keeping presentation out of `./cmd`:
 
 - `cmd/{{NAME}}/commands/config.go` (this template): thin wiring. It owns the hand-written `--format` field-shape doc in its `Long`.
-- `{{NAME}}/cli/config.go`: `RenderConfig` and `TemplateFuncHelp`. See [configuration.md › Config rendering](configuration.md#config-rendering-renderconfig-and-templateutil).
-- `internal/templateutil/templateutil.go`: the shared template `FuncMap` and `FuncDocs`. Same section.
+- `{{NAME}}/cli/config.go`: `RenderConfig` and `TemplateFuncHelp`. See [config-rendering.md](config-rendering.md).
+- `internal/templateutil/templateutil.go`: the shared template `FuncMap` and `FuncDocs`. Same file.
 
 The `Long` is a `Sprintf` of a hand-written shape block (Go field name → JSON key) and `cli.TemplateFuncHelp()` — so the field list is authored, the func list is generated. The shape block is a site on the [add-a-field checklist](configuration.md#lint-growth-and-adding-a-field).
 
@@ -482,7 +462,7 @@ go {{GO_VERSION}} // latest major with .0, e.g. 1.26.0
 
 require (
 	github.com/caarlos0/env/v11 v0.0.0              // env parsing; `go get github.com/caarlos0/env/v11@latest` — confirm /v11 is still the current major
-	github.com/ngicks/go-common/atomicsignal v0.0.0 // used by internal/cmdsignals; resolved by `go get @latest`
+	github.com/ngicks/go-common/atomicsignal v0.0.0 // used by internal/scaffolding/cmdsignals; resolved by `go get @latest`
 	github.com/ngicks/go-common/contextkey v0.0.0   // resolved by `go get @latest`
 	github.com/spf13/cobra v0.0.0                   // resolved by `go get @latest`
 	// YAML-only or both-format projects only — omit for JSON-only:
@@ -495,7 +475,7 @@ Multi-module: the template splits across the two modules.
 - `<name>lib/go.mod` (`module <base>/<name>lib`) requires only what the service uses: `caarlos0/env/v11`, and `go.yaml.in/yaml/v4` for YAML.
   It never requires cobra, `atomicsignal`, or `contextkey`.
 - `<name>cli/go.mod` (`module <base>/<name>cli`) requires cobra, `atomicsignal`, and `contextkey`, plus `<base>/<name>lib` at a tagged version.
-  Leave the library out until its first tag exists. See [layout.md › Requiring the library module](layout.md#requiring-the-library-module).
+  Leave the library out until its first tag exists. See [multi-module.md › Requiring the library module](multi-module.md#requiring-the-library-module).
 - Neither file holds a `replace` directive.
 
 Version policy:

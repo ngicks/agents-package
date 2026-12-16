@@ -13,18 +13,23 @@ Read only the reference files the task needs.
 
 ## Reference files
 
-- [reference/layout.md](reference/layout.md): single-module and multi-module layouts, the path mapping between them, main vs utility entry points, external command wrappers (`internal/commwrap/`), `api/`, package naming, service method options, framework-neutral anti-patterns.
+- [reference/layout.md](reference/layout.md): single-module and multi-module layouts, main vs utility entry points, external command wrappers (`internal/commwrap/`), `api/`, package naming, service method options, framework-neutral anti-patterns.
+- [reference/multi-module.md](reference/multi-module.md): multi-module mechanics. The path mapping from single-module paths, helpers per module, `go.work`, requiring the library module, release order, and multi-module anti-patterns.
 - [reference/commwrap.md](reference/commwrap.md): external command wrappers under `internal/commwrap/<command-name>cli/`. The package layout, the copied help text, option structs, the `Checked against` version line, `Added in` comments, and the re-scaffold procedure for a newer command version.
   Read it before running an external command from Go code.
-- [reference/cli-std.md](reference/cli-std.md): the `std` interface. The flat `main.go` template, its file order, flags, splitting, and optional pieces.
-- [reference/cli-cobra.md](reference/cli-cobra.md): the `cobra` interface. Design rules, `commands/` file naming, edit operations, cobra anti-patterns.
+- [reference/cli-std.md](reference/cli-std.md): the `std` interface. The `main.go` template, its file order, flags, splitting, and optional pieces.
+- [reference/cli-cobra.md](reference/cli-cobra.md): the `cobra` interface. Layout classification, design rules, signal diversion, cobra anti-patterns.
+- [reference/cobra-edit-operations.md](reference/cobra-edit-operations.md): cobra edit operations. The files and identifiers to touch when adding, renaming, moving, or removing a subcommand or a flag, plus command metadata and completion.
+- [reference/cobra-naming.md](reference/cobra-naming.md): cobra command naming. File, wrapper-function, and run-function names for flat, nested, and subdirectory-nested subcommands, build-constraint suffix collisions, `zz_` files, and naming anti-patterns.
 - [reference/cobra-command-templates.md](reference/cobra-command-templates.md): cobra code templates (`main.go`, `zz_root.go`, leaves, groups, `version`, `config`, `go.mod`).
+- [reference/logging.md](reference/logging.md): mandatory logging for both CLI interfaces. The log flags and env vars, the `cobralogger` / `stdlogger` helpers, the project-owned factory templates (`zz_logger.go`, `zzlogger.go`), and the error path.
 - [reference/workflows.md](reference/workflows.md): the scaffold procedure per Layout and CLI interface, the new-entry-point procedure, and the helper catalog.
-- [reference/configuration.md](reference/configuration.md): the configuration model (layers, `PartialConfig.Apply`, file format, path resolution, flag overlay) and config rendering.
+- [reference/configuration.md](reference/configuration.md): the configuration model (layers, `PartialConfig.Apply`, file format, path resolution, flag overlay) and configuration anti-patterns.
+- [reference/config-rendering.md](reference/config-rendering.md): config rendering. The `RenderConfig` source in `<name-without-separator>/cli/config.go` and the shared `internal/templateutil` func map.
 - [reference/config-source.md](reference/config-source.md): the `<name-without-separator>/config.go` source template.
-- [reference/user-dirs.md](reference/user-dirs.md): per-user cache / data / state / runtime directories and the `internal/userdir` helper.
+- [reference/user-dirs.md](reference/user-dirs.md): per-user cache / data / state / runtime directories and the `internal/scaffolding/userdir` helper.
   Read it before writing any per-user file that is not the config file.
-- [reference/versioning.md](reference/versioning.md): `internal/libver`, the module-root `version.go`, `internal/versioninfo`, text / JSON version output, the `kama bump-libver` release flow with its `just` tasks, and per-module tags.
+- [reference/versioning.md](reference/versioning.md): `internal/scaffolding/libver`, the module-root `version.go`, `internal/scaffolding/versioninfo`, text / JSON version output, the `kama bump-libver` release flow with its `just` tasks, and per-module tags.
 
 ## Pre-flight checks
 
@@ -55,7 +60,7 @@ Run these before any edit, in order.
      This skill has no rules for it.
 5. **Cobra layout classification** (cobra only).
    Paths are relative to the CLI module root.
-   - **Canonical**: `cmd/<name>/main.go`, `cmd/<name>/commands/`, and `internal/cmdsignals/` exist → proceed.
+   - **Canonical**: `cmd/<name>/main.go`, `cmd/<name>/commands/`, and `internal/scaffolding/cmdsignals/` exist → proceed.
    - **Close variant**: helpers sit elsewhere, the service package sits at legacy `pkg/<name-without-separator>/`, or groups nest as subdirectories of `commands/` → proceed, mirror the existing structure, and never force-migrate.
      See [cli-cobra.md › Layout classification](reference/cli-cobra.md#layout-classification).
    - **Non-canonical**: `cmd/root.go` at the module root, `cobra-cli` defaults, and similar → **stop and ask**.
@@ -70,7 +75,7 @@ The Layout decides how many Go modules the repository holds.
 - **Multi-module mono-repo**: one repository with several Go modules.
   The default split is a `<name>lib/` module (service package, config, `pkg/`, optional `api/`) and a `<name>cli/` module (`cmd/`, the `cli/` presentation package).
   A committed `go.work` ties the modules together during development.
-  Each module carries its own `internal/`, its own `internal/libver`, and its own prefixed release tags.
+  Each module carries its own `internal/`, its own `internal/scaffolding/libver`, and its own prefixed release tags.
 
 Defaults in scaffold mode:
 
@@ -81,20 +86,22 @@ Defaults in scaffold mode:
 - An explicit user choice overrides either default.
 
 Split off more modules only for a part whose dependencies or release cadence differ from the rest.
-Details, the path mapping for multi-module repositories, and the anti-patterns live in [reference/layout.md](reference/layout.md).
+Details and the anti-patterns live in [reference/layout.md](reference/layout.md).
+The path mapping for multi-module repositories lives in [reference/multi-module.md](reference/multi-module.md).
 
 ## CLI interface
 
 The CLI interface decides how `cmd/<name>/` parses the command line.
 It applies only to a project with a binary.
 
-- **`std`**: standard library only. No subcommand tree.
-  - `cmd/<name>/main.go` holds almost everything; small sibling files in `package main` appear only when it grows.
+- **`std`**: standard library plus `contextkey` for the logger. No subcommand tree.
+  - `cmd/<name>/main.go` holds almost everything; `zzlogger.go` holds the logger factory, and other sibling files in `package main` appear only when it grows.
   - `main.go` order is fixed: help message → one top-level flag `var ( ... )` block → `main` → other helpers.
-  - The `config` and `version` subcommands, `config.go`, and the copied helpers are optional.
+  - Logging through `stdlogger` is mandatory. The `config` and `version` output, `config.go`, and the other helpers are optional.
   - Rules and template: [reference/cli-std.md](reference/cli-std.md).
 - **`cobra`**: spf13/cobra with a `commands/` package under `cmd/<name>/`.
   - One wrapper function per command, `RunE` only, thin run functions, and the `zz_` file prefix.
+  - `commands.Execute` reports every error through the logger ([reference/logging.md](reference/logging.md)).
   - The `config` and `version` subcommands, `config.go`, and the helper packages are mandatory.
   - Rules: [reference/cli-cobra.md](reference/cli-cobra.md). Templates: [reference/cobra-command-templates.md](reference/cobra-command-templates.md).
 
@@ -115,7 +122,7 @@ In a multi-module repository, run the chain inside every module the edit touched
 
 1. `go mod tidy`, only when imports or dependencies changed.
    Multi-module: when the CLI module imports a library package that its required library tag lacks (always true before the first tag), use `go mod tidy -e`.
-   See [layout.md › Requiring the library module](reference/layout.md#requiring-the-library-module).
+   See [multi-module.md › Requiring the library module](reference/multi-module.md#requiring-the-library-module).
 2. Format the changed files.
    - With a golangci-lint config (`.golangci.{yaml,yml,toml,json}`) that has a `formatters.enable` block, run `golangci-lint fmt <changed_files>`.
    - Otherwise run `goimports -w <changed_files>`.

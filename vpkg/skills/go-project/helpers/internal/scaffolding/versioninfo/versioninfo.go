@@ -2,8 +2,9 @@
 // build info embedded by `go build` (via runtime/debug.ReadBuildInfo) and
 // renders it as text or JSON.
 //
-// The project's version constant lives in internal/libver/libver.go. The
-// module root package passes it to ReadVersionInfo.
+// The project's version constant lives in
+// internal/scaffolding/libver/libver.go. The module root package passes it
+// to ReadVersionInfo.
 package versioninfo
 
 import (

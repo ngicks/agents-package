@@ -1,8 +1,9 @@
 # `std` CLI interface
 
-A `std` CLI uses only the standard library (`flag`, `os`, `fmt`, `os/signal`).
+A `std` CLI uses the standard library (`flag`, `os`, `fmt`, `os/signal`, `log/slog`) plus `contextkey` for the logger.
 It has no subcommand tree.
-The whole command line lives in one flat `cmd/<name>/main.go` whose order is fixed: help message → flag `var ( ... )` block → `main` → other helpers.
+The command line lives in `cmd/<name>/main.go`, whose order is fixed: help message → flag `var ( ... )` block → `main` → other helpers.
+The logger factory `cmd/<name>/zzlogger.go` sits beside it (see [logging.md](logging.md#cmdnamezzloggergo)).
 
 The default Layout for `std` is single-module (see [layout.md](layout.md#single-module-layout)).
 
@@ -18,8 +19,9 @@ The default Layout for `std` is single-module (see [layout.md](layout.md#single-
 
 ## Rules
 
-- **Single flat file.** `cmd/<name>/main.go` holds the help message, the flags, `main`, and the run function.
-  Sibling files in the same `package main` appear only when `main.go` grows (see [Splitting `main.go`](#splitting-maingo)).
+- **Almost single file.** `cmd/<name>/main.go` holds the help message, the flags, `main`, and the run function.
+  `cmd/<name>/zzlogger.go` holds the project-owned logger defaults and factory.
+  Other sibling files in the same `package main` appear only when `main.go` grows (see [Splitting `main.go`](#splitting-maingo)).
 - **File order is a rule.** In `main.go`, top to bottom:
   1. The help message: a top-level `const usage` string.
   2. One top-level `var ( ... )` block holding every flag.
@@ -30,14 +32,15 @@ The default Layout for `std` is single-module (see [layout.md](layout.md#single-
 - **Flags are package-level.** Declare every flag in the one `var ( ... )` block with the pointer-returning API: `flagHost = flag.String("host", "0.0.0.0", "listen host")`.
   - Name each variable `flag<Name>`.
   - Use `flag.Func` / `flag.BoolFunc` for custom parsing. Declare their storage in the same block.
+  - The block opens with `flagLog = registerLogFlags()`, which registers `-log-format` and `-log-level` from `zzlogger.go`.
   - Never declare flags inside `main` or in a second `var` block.
-- **`main` stays small.** It installs `flag.Usage`, calls `flag.Parse()`, validates positional arguments, sets up signal handling, calls `run`, and exits.
+- **`main` stays small.** It installs `flag.Usage`, calls `flag.Parse()`, builds the logger with `newLogger`, validates positional arguments, sets up signal handling, calls `run`, and exits.
   - A usage error prints `flag.Usage()` and exits with status 2, matching the `flag` package's own parse errors.
-  - `run` returns an error. `main` prints it to stderr and exits with status 1.
+  - `run` returns an error. `main` logs it as one error record and exits with status 1 (see [logging.md › Error path](logging.md#error-path)).
 - **`run` takes values.** `main` dereferences the flags and passes them to `run(ctx, ...)` as parameters.
   `run` never reads the flag variables, so tests call it directly.
 - **Signals.** `signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)` is enough.
-  Use `internal/cmdsignals` only when the tool must divert signals to a child process (see [workflows.md › Helper catalog](workflows.md#helper-catalog)).
+  Use `internal/scaffolding/cmdsignals` only when the tool must divert signals to a child process (see [workflows.md › Helper catalog](workflows.md#helper-catalog)).
 
 ## `cmd/{{NAME}}/main.go` template
 
@@ -51,6 +54,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -64,6 +68,7 @@ Flags:
 `
 
 var (
+	flagLog     = registerLogFlags()
 	flagHost    = flag.String("host", "0.0.0.0", "listen host")
 	flagPort    = flag.Int("port", 8080, "listen port")
 	flagVerbose = flag.Bool("v", false, "print progress to stderr")
@@ -76,18 +81,20 @@ func main() {
 	}
 	flag.Parse()
 
+	ctx, logger := newLogger(context.Background(), flagLog)
+
 	if flag.NArg() != 1 {
 		flag.Usage()
 		os.Exit(2)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	err := run(ctx, flag.Arg(0), *flagHost, *flagPort, *flagVerbose)
 	// os.Exit skips deferred calls, so stop runs before the exit decision.
 	stop()
 
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+		logger.ErrorContext(ctx, "run failed", slog.Any("error", err))
 		os.Exit(1)
 	}
 }
@@ -100,6 +107,7 @@ func run(ctx context.Context, path, host string, port int, verbose bool) error {
 ```
 
 - The `TODO` marks the implementor's work. Leave it until `run` has a real body.
+- Write `zzlogger.go` from [logging.md](logging.md#cmdnamezzloggergo) together with `main.go`.
 - `run` grows a long parameter list as flags accumulate.
   Past about four flag values, pass the service's `<Method>Option` struct (see [layout.md › Service method options](layout.md#service-method-options-name-without-separator)) or a small unexported options struct.
 - A tool without positional arguments checks `flag.NArg() != 0` and drops the `<path>` from the `Usage:` line.
@@ -111,6 +119,7 @@ Split only when a group of helpers has grown large enough to obscure `main`.
 
 - Put the split code in a sibling file of the same `package main`, named for its topic: `output.go`, `walk.go`.
 - `main.go` keeps the help message, the flag block, `main`, and `run`. Those never move.
+- `zzlogger.go` is the one fixed sibling. It holds only the logger defaults and factory.
 - Tests go in `main_test.go` (or `<topic>_test.go`) and call `run` and the helpers directly.
 - Do not create sub-packages under `cmd/<name>/`.
   Code that needs its own package belongs in the service package.
@@ -136,9 +145,7 @@ Under `std` each one is added only on request.
 - **Version output.** `-version` prints the text form and `-version-json` prints the JSON form (see [Version output](#version-output)).
 - **Layered configuration.** Add `<name-without-separator>/config.go` from [config-source.md](config-source.md) and a `flagConfig = flag.String("config", "", "config file path")` flag.
   `run` calls `LoadConfig(configPath)`, then overlays explicitly-set flags (see [Flag overlay](#flag-overlay)).
-  Printing the resolved config uses `RenderConfig` from [configuration.md › Config rendering](configuration.md#config-rendering-renderconfig-and-templateutil), wired to a `-print-config` flag.
-- **Logging.** `internal/loggerfactory` imports cobra, so `std` does not use it.
-  Add a `flagLogLevel` flag and build an `*slog.Logger` in `main` when the tool needs logs.
+  Printing the resolved config uses `RenderConfig` from [config-rendering.md](config-rendering.md), wired to a `-print-config` flag.
 - **Per-user directories.** Copy `userdir` with `--only userdir` and follow [user-dirs.md](user-dirs.md).
 - **Signal diversion.** Copy `cmdsignals` with `--only cmdsignals --cmdsignals-full` only when the tool hands the terminal to a child process.
 
@@ -150,7 +157,7 @@ Version output brings the whole versioning set (see [versioning.md](versioning.m
 - Write the module-root `version.go` from [versioning.md › Module-root `version.go`](versioning.md#module-root-versiongo).
 - Write the `justfile` release tasks from [versioning.md › `just` tasks](versioning.md#just-tasks).
 
-`main.go` adds two flags to its flag block and checks them right after `flag.Parse()`, before validating positional arguments.
+`main.go` adds two flags to its flag block and checks them right after `newLogger`, before validating positional arguments.
 `printVersion` goes with the other helpers below `run`.
 Add `io` and `root "{{MODULE}}"` to the imports.
 
@@ -169,11 +176,11 @@ var (
 )
 
 func main() {
-	// ... flag.Usage, flag.Parse()
+	// ... flag.Usage, flag.Parse(), newLogger
 
 	if *flagVersion || *flagVersionJSON {
 		if err := printVersion(os.Stdout, *flagVersionJSON); err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
+			logger.ErrorContext(ctx, "print version failed", slog.Any("error", err))
 			os.Exit(1)
 		}
 		return
@@ -246,4 +253,5 @@ func flagOverlay() {{NAME}}.PartialConfig {
 - **Calling `os.Exit` outside `main`.** Return errors to `main`.
 - **Hand-rolled subcommand dispatch** (`switch os.Args[1]`). A subcommand tree means the cobra interface; ask first.
 - **Sub-packages under `cmd/<name>/`.** Shared code goes to the service package.
-- **Copying the default helper set into a `std` module.** The default set includes `loggerfactory`, which pulls in cobra. Use `copy_helper.sh --only`.
+- **Copying the default helper set into a `std` module.** The default set includes `cobralogger`, which pulls in cobra. Use `copy_helper.sh --only stdlogger,...`.
+- **Printing an error with `fmt.Fprintln(os.Stderr, ...)`.** `main` logs it through the logger.

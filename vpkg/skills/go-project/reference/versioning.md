@@ -1,7 +1,7 @@
 # Versioning & release
 
-Each Go module pins its version in `internal/libver/libver.go` as `const Version`.
-The module root package exposes it through `version.go`, and the binary prints it through `internal/versioninfo`.
+Each Go module pins its version in `internal/scaffolding/libver/libver.go` as `const Version`.
+The module root package exposes it through `version.go`, and the binary prints it through `internal/scaffolding/versioninfo`.
 `kama bump-libver`, run through three `just` tasks, rewrites the constant, commits, tags, and pushes.
 
 Read this when cutting a release, wiring version output, or touching `const Version`.
@@ -12,56 +12,60 @@ Std interface and library-only projects: they are optional and come together wit
 ## Contents
 
 - [Overview](#overview)
-- [`internal/libver`](#internallibver)
+- [`internal/scaffolding/libver`](#internalscaffoldinglibver)
 - [Module-root `version.go`](#module-root-versiongo)
-- [`internal/versioninfo`](#internalversioninfo)
+- [`internal/scaffolding/versioninfo`](#internalscaffoldingversioninfo)
 - [Version output](#version-output)
 - [`kama bump-libver`](#kama-bump-libver)
 - [`just` tasks](#just-tasks)
 - [Multi-module versions](#multi-module-versions)
   - [Submodule tags](#submodule-tags)
+- [Anti-patterns](#anti-patterns)
+  - [Cobra version output](#cobra-version-output)
 
 ## Overview
 
-A module with `internal/libver` carries these pieces:
+A module with `internal/scaffolding/libver` carries these pieces:
 
-- `internal/libver/libver.go`: the `const Version` source of truth. Copied verbatim.
+- `internal/scaffolding/libver/libver.go`: the `const Version` source of truth. Copied verbatim.
 - `<module-root>/version.go`: the root package's public version API. Written from a template.
   - Every such module exposes `Version()`.
   - A module with a binary also exposes `VersionDetail` and `ReadVersionDetail()`.
-- `justfile`: the `bump-libver`, `bump-prerelease`, and `bump-release` tasks that run `kama bump-libver`.
+- `justfile`: the `tag-release`, `tag-rc`, `tag-experimental`, and `bump-libver` tasks that run `kama bump-libver`.
   A multi-module repository has one `justfile` for all modules.
+- `kama-tag-rc.yaml`: the `kama run` spec `tag-rc` computes the release candidate version with. It sits beside the `justfile`.
 
 A module with a binary adds two more:
 
-- `internal/versioninfo`: the build-info data model and its text / JSON rendering. Copied verbatim.
+- `internal/scaffolding/versioninfo`: the build-info data model and its text / JSON rendering. Copied verbatim.
 - Version output: `--version`, `--version-json`, and `version [--json]` under cobra; `-version` and `-version-json` under std.
 
-A module without `internal/libver` has none of them.
+A module without `internal/scaffolding/libver` has none of them.
 
-## `internal/libver`
+## `internal/scaffolding/libver`
 
-`internal/libver/libver.go` declares `const Version` and nothing else.
-The path and the package name are fixed, so the file is copied verbatim from `${SKILL-DIR}/helpers/internal/libver/libver.go`:
+`internal/scaffolding/libver/libver.go` declares `const Version` and nothing else.
+The path and the package name are fixed, so the file is copied verbatim from `${SKILL-DIR}/helpers/internal/scaffolding/libver/libver.go`:
 
 ```go
 // Package libver pins the module-wide, release-controlled version string.
 //
-// The file lives at the fixed path internal/libver/libver.go so a reader
-// always knows where the version is; the package declares Version and
-// nothing else. Code outside the module root package reads the version
-// through that package's Version function.
+// The file lives at the fixed path internal/scaffolding/libver/libver.go
+// so a reader always knows where the version is; the package declares
+// Version and nothing else. Code outside the module root package reads the
+// version through that package's Version function.
 package libver
 
 // Version is the human-readable version string for the whole module.
 // kama bump-libver finds it by the textmod directive below, rewrites it,
 // commits, and tags. Run the bump from the directory holding the justfile:
 //
-//	just bump-release     # v0.2.0-devel -> release v0.2.0, then v0.2.1-devel
-//	just bump-prerelease  # v0.2.0-rc.1 -> release v0.2.0-rc.2
+//	just tag-release       # v0.2.0-devel -> tag v0.2.0, then v0.2.1-devel
+//	just tag-rc            # v0.2.0-devel -> tag v0.2.0-rc.1, then rc.2, ...
+//	just tag-experimental  # v0.2.0-devel -> tag v0.2.0-devel.1, then devel.2, ...
 //
 // In a multi-module repository, pass the module directory, such as
-// "just bump-release mytoollib". Edit by hand only when the release tool is
+// "just tag-release mytoollib". Edit by hand only when the release tool is
 // unavailable (e.g. cherry-pick of a release commit).
 //
 //kama:textmod libver, format="ver"
@@ -77,17 +81,17 @@ The contract with `kama bump-libver`:
   The release tool rewrites the source and commits it, so a build-time `-ldflags=-X` override is redundant and does not work on a `const`.
   Tests do not swap the value.
 - `libver.go` has no imports and no other symbols.
-  Build info and rendering live in `internal/versioninfo`.
-- Only the module root `version.go` imports `internal/libver`.
+  Build info and rendering live in `internal/scaffolding/versioninfo`.
+- Only the module root `version.go` imports `internal/scaffolding/libver`.
   Every other package reads the version through the root package.
 
 ## Module-root `version.go`
 
-Every module with `internal/libver` has a `version.go` in its root package.
-It is the module's public version API, and the only importer of `internal/libver`.
+Every module with `internal/scaffolding/libver` has a `version.go` in its root package.
+It is the module's public version API, and the only importer of `internal/scaffolding/libver`.
 
 - A library module exposes only `Version()`.
-- A module with a binary carries `internal/versioninfo` and also exposes `VersionDetail` and `ReadVersionDetail()`.
+- A module with a binary carries `internal/scaffolding/versioninfo` and also exposes `VersionDetail` and `ReadVersionDetail()`.
   The type and the function cannot share a name. The function therefore carries the `Read` prefix.
 
 Template for a module with a binary:
@@ -97,8 +101,8 @@ Template for a module with a binary:
 package {{ROOT_PACKAGE}}
 
 import (
-	"{{MODULE}}/internal/libver"
-	"{{MODULE}}/internal/versioninfo"
+	"{{MODULE}}/internal/scaffolding/libver"
+	"{{MODULE}}/internal/scaffolding/versioninfo"
 )
 
 // Version returns the version of the module, such as v0.1.0 or
@@ -133,13 +137,13 @@ Import rule:
 
 - `commands/version.go` (cobra) and `main.go` (std) import their own module's root package under the alias `root`: `root "{{MODULE}}"`.
   In a single-module layout the service package shares the package name. The alias keeps `root.ReadVersionDetail()` apart from it.
-- They read the version through `root`. They do not import `internal/libver` or `internal/versioninfo`.
+- They read the version through `root`. They do not import `internal/scaffolding/libver` or `internal/scaffolding/versioninfo`.
 - Code that imports `<name>lib` as the service package keeps the plain `<name>lib` name.
 
-## `internal/versioninfo`
+## `internal/scaffolding/versioninfo`
 
-`internal/versioninfo` owns the version data model and its rendering.
-It is copied verbatim from `${SKILL-DIR}/helpers/internal/versioninfo/` (source and test) into every module with a binary.
+`internal/scaffolding/versioninfo` owns the version data model and its rendering.
+It is copied verbatim from `${SKILL-DIR}/helpers/internal/scaffolding/versioninfo/` (source and test) into every module with a binary.
 
 - `type Info` holds `Version`, `Commit`, `CommitTime`, `Modified`, `GoVersion`, and `BuildFlags`.
   - The JSON keys are stable: `version`, `commit`, `commit_time`, `modified`, `go_version`, `build_flags`.
@@ -231,8 +235,12 @@ What it does:
 2. It computes the new version from the current one and the flags.
 3. It requires a clean work tree, a branch, and an absent tag.
 4. It rewrites `const Version` and commits.
-   - A development version (pre-release `devel` or `devel.<n>`) gets the commit `👷: start <tag> development cycle` and no tag.
-   - Any other version gets the commit `🔖: release <tag>` and an annotated tag.
+   - A development version (pre-release `devel` or `devel.<n>`) gets the commit `👷: start <tag> development cycle` and no tag,
+     unless `--target prerelease` produced it.
+   - Any other version gets a release commit and an annotated tag. The subject depends on the pre-release:
+     - none: `🔖: release <tag>`.
+     - `rc`, `rc.<n>`, `rc<n>`: `🔖: release candidate <tag>`.
+     - anything else, `devel.<n>` from `--target prerelease` included: `🔖: experimental <tag>`.
 5. After a final release (no pre-release), it rewrites the version to the next development version and commits again.
    The default next version is patch + 1 with the `-devel` suffix.
 6. It pushes the branch and the tag to the remote in one atomic push, unless `--skip-push` is given.
@@ -245,6 +253,7 @@ Arguments and flags:
   `kama bump-libver --release mytoollib` tags `mytoollib/v0.2.0`.
 - `--target major|minor|patch|extra|prerelease` increments that component.
   `major`, `minor`, `patch`, and `extra` keep the pre-release. `prerelease` increments its last numeric identifier, or appends `.1`.
+  The result of `prerelease` is always committed as a release and tagged.
 - `--release` drops the pre-release and build metadata, after `--target` if given.
   On `vX.Y.Z-devel`, `--release` alone gives `vX.Y.Z`.
 - `--set <version>` gives the new version directly.
@@ -256,15 +265,19 @@ Arguments and flags:
 
 Pre-release behavior:
 
-- `--target prerelease` on `vX.Y.Z-devel` yields `vX.Y.Z-devel.1`. That is a development version: committed, not tagged.
-- `--target prerelease` on `vX.Y.Z-rc.1` yields `vX.Y.Z-rc.2`: committed and tagged.
+- `--target prerelease` on `vX.Y.Z-devel` yields `vX.Y.Z-devel.1`: committed as experimental and tagged.
+- `--target prerelease` on `vX.Y.Z-devel.1` yields `vX.Y.Z-devel.2`, and on `vX.Y.Z-rc.1` yields `vX.Y.Z-rc.2`. Both are tagged.
 - `--set vX.Y.Z-rc.1` on a development version commits and tags `vX.Y.Z-rc.1`.
-- A tagged test cycle therefore starts with `--set`:
+- No flag starts a release candidate from a development version.
+  The `tag-rc` task computes `rc.1` or the next `rc.<n>` and passes it to `--set`.
+- The source keeps the tagged pre-release version until the next bump. No development cycle commit follows a pre-release.
+- A full cycle:
 
   ```sh
-  just bump-libver --set v0.2.0-rc.1   # tags v0.2.0-rc.1
-  just bump-prerelease                 # tags v0.2.0-rc.2
-  just bump-release                    # tags v0.2.0, then commits v0.2.1-devel
+  just tag-experimental   # v0.2.0-devel   -> tags v0.2.0-devel.1
+  just tag-rc             # v0.2.0-devel.1 -> tags v0.2.0-rc.1
+  just tag-rc             # v0.2.0-rc.1    -> tags v0.2.0-rc.2
+  just tag-release        # v0.2.0-rc.2    -> tags v0.2.0, then commits v0.2.1-devel
   ```
 
 ## `just` tasks
@@ -273,55 +286,141 @@ The release tasks live in a `justfile`.
 Single-module: the `justfile` sits at the module root. Multi-module: it sits at the repository root.
 When the project already has a `justfile`, add the recipes to it. Never add a Makefile.
 
-Copy this block verbatim. `{{kama}}` and `{{args}}` are `just` interpolations. Leave them as they are:
+The tasks are two files: the recipes, and the `kama run` spec of `tag-rc`.
+
+Copy this block verbatim. `{{kama}}`, `{{args}}`, `{{module}}`, and `{{justfile_directory()}}` are `just` interpolations. Leave them as they are:
 
 ```just
-kama := "go run github.com/ngicks/kama/kamacli/cmd/kama@9add1e9ddbd795dced98dba5e89d457b27d130ff"
+kama := "go run github.com/ngicks/kama/kamacli/cmd/kama@03a9b451df4049b6760a0e526dc508ec80a1b24f"
+
+# Tag a final release, then start the next development cycle.
+tag-release *args:
+    {{kama}} bump-libver --release {{args}}
+
+# Tag a release candidate: rc.1, or the next rc.N. module is the module directory.
+tag-rc module="." *args:
+    #!/bin/sh
+    set -eu
+    libver="{{module}}/internal/scaffolding/libver/libver.go"
+    # The spec rewrites libver.go in place, and the restore after it would
+    # drop an uncommitted edit of that file.
+    git diff --quiet HEAD -- "$libver"
+    {{kama}} -C "{{module}}" run "{{justfile_directory()}}/kama-tag-rc.yaml"
+    version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' "$libver")"
+    # kama bump-libver requires a clean work tree and makes the commit itself.
+    git restore -- "$libver"
+    {{kama}} bump-libver --set "$version" {{args}} "{{module}}"
+
+# Tag an experimental version: increment the pre-release.
+tag-experimental *args:
+    {{kama}} bump-libver --target prerelease {{args}}
 
 # Bump the version with kama bump-libver. args pass through.
 bump-libver *args:
     {{kama}} bump-libver {{args}}
-
-# Cut a test version.
-bump-prerelease *args:
-    {{kama}} bump-libver --target prerelease {{args}}
-
-# Cut a release version.
-bump-release *args:
-    {{kama}} bump-libver --release {{args}}
 ```
 
-- The `kama` variable holds the only pin. Each recipe is one thin `kama bump-libver` call with no version arithmetic.
-- The pin is a commit hash until kama publishes tags. Update it in that one variable.
-- Arguments pass through: `just bump-release --dry-run`, `just bump-libver --target minor --release`.
+Copy this spec verbatim to `kama-tag-rc.yaml` beside the `justfile`:
+
+```yaml
+# The kama run spec of `just tag-rc`. It rewrites the version tagged
+# //kama:textmod libver to the next release candidate: rc.N+1 when the
+# pre-release is rc.N, rc.1 otherwise.
+version: 1
+steps:
+  root:
+    proc: overlayfs.open
+  load:
+    proc: packages.load
+    in: root
+    param:
+      patterns: [./...]
+  replace:
+    proc: textmod.replace
+    in: load
+    out: root
+    param:
+      mods:
+        libver: |
+          {{- $pre := verPre .Value -}}
+          {{- if hasPrefix "rc." $pre -}}
+          {{- withPre (printf "rc.%d" (add (toInt (trimPrefix "rc." $pre)) 1)) .Value -}}
+          {{- else -}}
+          {{- withPre "rc.1" .Value -}}
+          {{- end -}}
+  final:
+    proc: overlayfs.copy_down
+    in: root
+    after: [replace]
+```
+
+- The `kama` variable holds the only pin. The pin is a commit hash until kama publishes tags. Update it in that one variable.
+- `tag-release`, `tag-experimental`, and `bump-libver` are one thin `kama bump-libver` call each, with no version arithmetic.
+- `tag-rc` is longer because `kama bump-libver` has no flag that starts a release candidate.
+  The spec computes the version with a `text/template`. The recipe reads it, restores the file, and hands it to `kama bump-libver --set`.
+  The checks, the commit, the tag, and the push stay in `kama bump-libver`.
+- `tag-rc` takes the module directory first, `.` by default, because it reads `libver.go` of that module.
+  Flags follow it: `just tag-rc . --dry-run`, `just tag-rc mytoollib --skip-push`.
+- The other recipes pass every argument through: `just tag-release --dry-run`, `just tag-release mytoollib`, `just bump-libver --target minor --release`.
 
 Usage:
 
-- `just bump-release`: release `vX.Y.Z` from `vX.Y.Z-devel`, then start `vX.Y.(Z+1)-devel`.
+- `just tag-release`: tag `vX.Y.Z` from `vX.Y.Z-devel` or from a pre-release of it, then start `vX.Y.(Z+1)-devel`.
+- `just tag-rc`: tag `vX.Y.Z-rc.1`, or `vX.Y.Z-rc.(N+1)` from `vX.Y.Z-rc.N`.
+- `just tag-experimental`: tag `vX.Y.Z-devel.1` from `vX.Y.Z-devel`, then `devel.2`.
+  It increments any pre-release, so on `vX.Y.Z-rc.1` it tags `vX.Y.Z-rc.2`.
 - `just bump-libver --target minor --release`: release the next minor version.
-- `just bump-prerelease`: increment a tagged pre-release such as `rc.1`. See [Pre-release behavior](#kama-bump-libver) for the `-devel` case.
 
 ## Multi-module versions
 
 In a multi-module repository every module versions and releases on its own.
 
-- Each module carries its own `internal/libver/libver.go` with its own `const Version` and directive.
+- Each module carries its own `internal/scaffolding/libver/libver.go` with its own `const Version` and directive.
   Copy it with `copy_helper.sh <module-root>` (or `--only libver,...`) once per module.
 - Each module has its own root `version.go`: `<name>lib/version.go` exposes `Version()`; `<name>cli/version.go` also exposes `VersionDetail` and `ReadVersionDetail()`.
 - The CLI's version output reports the CLI module's own version.
   The commit in `versioninfo` identifies the library code built into the binary.
 - One `justfile` at the repository root serves every module. The module directory is the argument:
-  `just bump-release <name>lib`, `just bump-release <name>cli`.
+  `just tag-release <name>lib`, `just tag-rc <name>cli`.
 - Release one module per run. Do not chain the library and the CLI in one recipe.
   The CLI module needs a `go get` and `go mod tidy` step between the two releases.
-  The procedure lives in [layout.md › Release order](layout.md#release-order).
+  The procedure lives in [multi-module.md › Release order](multi-module.md#release-order).
 
 ### Submodule tags
 
 A module below the repository root tags with its directory as the prefix: `<name>lib/v0.2.0`, `nested/dir/v0.2.0`.
 `go list -m <module>@v0.2.0` resolves the prefixed tag.
 
-- The positional argument of `kama bump-libver` names the directory: `just bump-release <name>lib` tags `<name>lib/v0.2.0`.
+- The positional argument of `kama bump-libver` names the directory: `just tag-release <name>lib` tags `<name>lib/v0.2.0`.
 - The tag and the commit messages carry the prefix.
 - `const Version` holds the bare version (`v0.2.0`). The package does not know its directory.
-- `kama bump-libver` searches the packages of that module for the directive, so the module keeps its own `internal/libver/libver.go`.
+- `kama bump-libver` searches the packages of that module for the directive, so the module keeps its own `internal/scaffolding/libver/libver.go`.
+
+## Anti-patterns
+
+- **Hand-editing `const Version = "..."` outside a release.** Use the `just bump-*` tasks. Manual edits drift from the tag and commit pair the tool produces.
+- **Renaming `Version`, switching it to `var`, or dropping the `//kama:textmod libver, format="ver"` directive.** `kama bump-libver` finds the version by the directive above a single `const Version = "..."`.
+
+  A `var` buys nothing: `-ldflags=-X` is redundant under the rewrite-and-commit flow, and tests do not need to swap the value.
+
+- **Adding anything beyond `const Version` to `internal/scaffolding/libver/libver.go`.** The package pins one constant at one fixed path, with no imports and no other symbols.
+
+  Build info and rendering live in `internal/scaffolding/versioninfo`. The public API lives in the root `version.go`.
+- **Importing `internal/scaffolding/libver` or `internal/scaffolding/versioninfo` outside the root `version.go`.** Every other package reads the version through `root.Version()` or `root.ReadVersionDetail()`.
+- **Putting the version API in the service package of a single-module project.** It goes in the module-root `version.go`, which never imports the service package.
+- **Importing the module root package without the `root` alias in `commands/version.go` or a std `main.go`.** The alias keeps it apart from the service package of the same name.
+- **Chaining several module releases in one `just` recipe.** Release one module per run, following [Release order](multi-module.md#release-order).
+- **Pinning kama in more than one place.** The `kama` variable of the `justfile` holds the only pin.
+- **Sharing one `libver` across modules.** Each module has its own `internal/scaffolding/libver/libver.go`, its own root `version.go`, and its own tags.
+
+### Cobra version output
+
+- **Putting version printing under any other subcommand or in `main.go`.** Version output lives in `runVersion` only.
+
+  The root `--version` and `--version-json` flags dispatch into `runVersion` from the root `RunE` closure. They are not copies.
+
+- **Formatting version fields in `commands/`.** `runVersion` calls `WriteText` or `WriteJSON` on `root.ReadVersionDetail()`; the format belongs to `internal/scaffolding/versioninfo`.
+- **Importing `internal/scaffolding/libver` or `internal/scaffolding/versioninfo` from `commands/`.** Read the version through the module root package, imported as `root "{{MODULE}}"`.
+- **Making `--version` or `--version-json` persistent.** Both are local flags on the root command.
+
+  `mytool serve --version` is intentionally an unknown-flag error; only `mytool --version`, `mytool --version-json`, and `mytool version [--json]` print the version.

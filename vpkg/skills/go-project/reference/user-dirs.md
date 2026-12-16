@@ -1,6 +1,6 @@
 # User directories (XDG base dirs & platform equivalents)
 
-Where a CLI writes per-user files that are **not** the config file — caches, downloaded data, logs / history, sockets / locks — and the `internal/userdir` helper that resolves the base directories stdlib lacks.
+Where a CLI writes per-user files that are **not** the config file — caches, downloaded data, logs / history, sockets / locks — and the `internal/scaffolding/userdir` helper that resolves the base directories stdlib lacks.
 
 The split: the **helper** is app-agnostic base-dir resolution (real logic, copied verbatim); the **app-specific layer** — appending `/<name>`, merging overrides (config fields, env vars à la `$<NAME>_CONF`) — is scaffolded per project (see [The app-specific layer](#the-app-specific-layer-appending-name--overrides)).
 
@@ -14,7 +14,7 @@ Also out of scope: the rest of the XDG base-dir spec that is not a per-user **wr
 - [Rules](#rules) — suffix, home-dir, stdlib-vs-hand-rolled, creation semantics
 - [Which directory for which file](#which-directory-for-which-file) — cache vs data vs state vs runtime
 - [Runtime dir: no spec default](#runtime-dir-no-spec-default)
-- [The `internal/userdir` helper (copied verbatim)](#the-internaluserdir-helper-copied-verbatim)
+- [The `internal/scaffolding/userdir` helper (copied verbatim)](#the-internalscaffoldinguserdir-helper-copied-verbatim)
 - [The app-specific layer: appending `/<name>` & overrides](#the-app-specific-layer-appending-name--overrides)
 
 ## The convention
@@ -34,7 +34,7 @@ The base resolves per platform; XDG env overrides are honored on Unix only, mirr
 | **runtime** | `userdir.Runtime()`                     | `$XDG_RUNTIME_DIR` — **no default**; unset → temp fallback, see below | temp fallback                   | temp fallback    |
 | **home**    | `os.UserHomeDir()` — **no suffix ever** | `$HOME`                                                               | `$HOME`                         | `%USERPROFILE%`  |
 
-Those three carry real resolution logic, so they live in the app-agnostic `internal/userdir` helper (copied verbatim by `copy_helper.sh`), structured to mirror the stdlib resolvers.
+Those three carry real resolution logic, so they live in the app-agnostic `internal/scaffolding/userdir` helper (copied verbatim by `copy_helper.sh`), structured to mirror the stdlib resolvers.
 
 Config and cache need no helper — use `os.UserConfigDir` / `os.UserCacheDir` directly.
 
@@ -52,13 +52,13 @@ The non-Linux **data / state** mappings are a deliberate choice (there is no pla
 
   `os.UserHomeDir()` is for resolving _user-given_ paths (e.g. expanding `~` in a flag value) — never for placing app files.
 
-  A `~/.<name>` dotdir is the legacy layout the XDG spec replaces; creating one is an anti-pattern (see [layout.md › Anti-patterns](layout.md#configuration-model)).
+  A `~/.<name>` dotdir is the legacy layout the XDG spec replaces; creating one is an anti-pattern (see [configuration.md › Anti-patterns](configuration.md#anti-patterns)).
 
 - **Use the stdlib resolver when one exists; never hand-build the path.**
 
   `os.UserConfigDir()` / `os.UserCacheDir()` already consult `$XDG_CONFIG_HOME` / `$XDG_CACHE_HOME` and are platform-native on macOS / Windows; hand-built `$HOME/.config/...` or `$HOME/.cache/...` breaks both.
 
-  For data / state / runtime — where stdlib has no resolver — use the `internal/userdir` helper, not ad-hoc `os.Getenv` at call sites.
+  For data / state / runtime — where stdlib has no resolver — use the `internal/scaffolding/userdir` helper, not ad-hoc `os.Getenv` at call sites.
 
 - **XDG env vars are honored on Unix only**, matching stdlib: `os.UserConfigDir()` ignores `$XDG_CONFIG_HOME` on macOS / Windows, and the `userdir` helper mirrors that (its `switch runtime.GOOS` shape is lifted from the stdlib resolvers).
 
@@ -137,9 +137,9 @@ What the fallback loses (the doc-comment's warning, spelled out):
 
 A CLI never mounts a RAM disk. The helper stays unchanged either way — its temp fallback already covers the IPC-endpoint row on macOS (Windows callers wanting named pipes still choose those themselves); the other rows are design decisions, not paths a resolver can hand out.
 
-## The `internal/userdir` helper (copied verbatim)
+## The `internal/scaffolding/userdir` helper (copied verbatim)
 
-App-agnostic — no project identifiers; full source and tests live at `${SKILL-DIR}/helpers/internal/userdir/`, copied by `copy_helper.sh` with the default helper set or `--only userdir` (see [workflows.md › Helper catalog](workflows.md#helper-catalog)).
+App-agnostic — no project identifiers; full source and tests live at `${SKILL-DIR}/helpers/internal/scaffolding/userdir/`, copied by `copy_helper.sh` with the default helper set or `--only userdir` (see [workflows.md › Helper catalog](workflows.md#helper-catalog)).
 
 It contains exactly the resolution logic stdlib lacks, and nothing app-specific:
 

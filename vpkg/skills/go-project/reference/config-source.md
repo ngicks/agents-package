@@ -6,7 +6,7 @@ The model these implement (layers, merge rules, precedence, path resolution, fla
 
 These are templates — **strictly follow** the order of elements; do **NOT** reorder.
 
-Multi-module: the file is `<name>lib/config.go` with `package <name>lib`. `defaultConfigDir`, `EnvPrefix`, and `ENV_{{NAME_UPPER}}_CONF` keep the verbatim project name (see [layout.md › Path mapping](layout.md#path-mapping-in-a-multi-module-repository)).
+Multi-module: the file is `<name>lib/config.go` with `package <name>lib`. `defaultConfigDir`, `EnvPrefix`, and `ENV_{{NAME_UPPER}}_CONF` keep the verbatim project name (see [multi-module.md › Path mapping](multi-module.md#path-mapping-in-a-multi-module-repository)).
 
 ## Contents
 

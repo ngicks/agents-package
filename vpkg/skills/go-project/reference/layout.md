@@ -8,18 +8,12 @@ A third-party CLI framework (cobra, urfave/cli) defaults to the multi-module lay
 An existing project keeps the layout it already has.
 
 The other references write paths in single-module form (`internal/...`, `cmd/<name>/...`, `<name-without-separator>/config.go`).
-[Path mapping in a multi-module repository](#path-mapping-in-a-multi-module-repository) translates them.
+[multi-module.md › Path mapping in a multi-module repository](multi-module.md#path-mapping-in-a-multi-module-repository) translates them.
 
 ## Contents
 
 - [Single-module layout](#single-module-layout)
 - [Multi-module layout](#multi-module-layout)
-  - [Path mapping in a multi-module repository](#path-mapping-in-a-multi-module-repository)
-  - [Helpers per module](#helpers-per-module)
-  - [`go.work` and dependency resolution](#gowork-and-dependency-resolution)
-  - [Requiring the library module](#requiring-the-library-module)
-  - [Release order](#release-order)
-  - [Adding more modules](#adding-more-modules)
 - [Main vs utility entry points](#main-vs-utility-entry-points)
 - [External command wrappers (`internal/commwrap/`)](#external-command-wrappers-internalcommwrap)
 - [Public RPC API (`api/`)](#public-rpc-api-api)
@@ -32,21 +26,26 @@ The other references write paths in single-module form (`internal/...`, `cmd/<na
 ```
 <module-root>/
 ├── go.mod
-├── justfile                             # with libver: the bump-libver / bump-prerelease / bump-release tasks
+├── justfile                             # with libver: the tag-release / tag-rc / tag-experimental / bump-libver tasks
+├── kama-tag-rc.yaml                     # with libver: the kama run spec of tag-rc
 ├── version.go                           # with libver: the root package; Version(), VersionDetail, ReadVersionDetail()
 ├── cmd/
 │   └── <name>/                          # contents depend on the CLI interface
 │       ├── main.go                      # std: almost the whole CLI; cobra: signal wiring only
+│       ├── zzlogger.go                  # std only: logger defaults and factory
 │       └── commands/                    # cobra only; see cli-cobra.md
 ├── internal/
-│   ├── cmdsignals/                      # cobra: always; std: optional
 │   ├── commwrap/                        # only when the project runs external commands
 │   │   └── <command-name>cli/           # one package per wrapped command (skopeo → skopeocli/)
-│   ├── libver/                          # cobra: always; std: when the tool prints a version
-│   ├── loggerfactory/                   # cobra only (imports cobra)
 │   ├── templateutil/                    # with the config subcommand / config rendering
-│   ├── userdir/                         # copied with the default helper set; imported on demand
-│   └── versioninfo/                     # with libver in a module with a binary
+│   └── scaffolding/                     # copied helpers only; copy_helper.sh overwrites them
+│       ├── README.md                    # copied on every run
+│       ├── cmdsignals/                  # cobra: always; std: optional
+│       ├── cobralogger/                 # cobra only (imports cobra)
+│       ├── libver/                      # cobra: always; std: when the tool prints a version
+│       ├── stdlogger/                   # std only
+│       ├── userdir/                     # copied with the default helper set; imported on demand
+│       └── versioninfo/                 # with libver in a module with a binary
 ├── api/                                 # only when the project exposes a public RPC API
 ├── pkg/                                 # every Go package NOT specific to <name-without-separator>
 │   └── <pkgname>/
@@ -68,8 +67,12 @@ Why this shape:
 - `cmd/<name>/` lets a second binary arrive as `cmd/<other>/` with no churn.
 - `internal/` holds every internal helper package in one module-root tree.
   Both `./cmd` and `./<name-without-separator>` can import it, and Go's `internal/` rule blocks other modules.
-- `internal/loggerfactory/` is shared code: `<name-without-separator>` imports its level constants (`LevelTrace`, `LevelFatal`).
-  That cross-package use is why the logger glue is a library under `internal/`.
+- `internal/scaffolding/` holds only the helpers that `copy_helper.sh` copies. Project code never goes there.
+  A re-run of the script overwrites the copied files there and leaves project packages untouched.
+  It keeps an existing `libver/libver.go` and `cmdsignals/signals.go`, because those two hold project values.
+- The logger helper is shared code: `<name-without-separator>` imports its level constants (`LevelTrace`, `LevelFatal`).
+  A cobra project imports them from `internal/scaffolding/cobralogger`, and a std project from `internal/scaffolding/stdlogger`.
+  That cross-package use is why the logger helper is a library under `internal/scaffolding/`. See [logging.md](logging.md).
 - `<name-without-separator>/` holds the actual service as a top-level package at the module root.
   `./cmd` is wiring: flags, positional args, and logger-only env vars feed a service built from `<name-without-separator>`.
   - The top level is reserved for **main** functionality. See [Main vs utility entry points](#main-vs-utility-entry-points).
@@ -80,7 +83,7 @@ Why this shape:
   - `<pkgname>` follows the same no-separator rule as `<name-without-separator>`.
 - `api/` holds the public RPC API schema and its generated code. See [Public RPC API](#public-rpc-api-api).
 - `<name-without-separator>/cli/` holds CLI-presentation code. Run functions call into it and return its error.
-- The version splits across `internal/libver` (the constant), the root package `version.go` (the public version API), and `internal/versioninfo` (build info and rendering). See [versioning.md](versioning.md).
+- The version splits across `internal/scaffolding/libver` (the constant), the root package `version.go` (the public version API), and `internal/scaffolding/versioninfo` (build info and rendering). See [versioning.md](versioning.md).
   - The root package at `<module-root>/` holds only `version.go`. Its package name is the module path's last element without separators, so it usually equals `<name-without-separator>`.
   - `commands/version.go` and a std `main.go` import it as `root "{{MODULE}}"` to keep it apart from the service package.
   - A library-only project has no separate service directory, so `version.go` joins its existing root package.
@@ -100,8 +103,9 @@ The default split separates the library from the CLI:
 │   ├── version.go                       # Version()
 │   ├── config.go                        # Config, PartialConfig, LoadConfig
 │   ├── internal/
-│   │   ├── libver/                      # the library module's own version
-│   │   └── userdir/                     # when the service resolves per-user dirs
+│   │   └── scaffolding/
+│   │       ├── libver/                  # the library module's own version
+│   │       └── userdir/                 # when the service resolves per-user dirs
 │   ├── pkg/
 │   │   └── <pkgname>/
 │   └── api/                             # only with a public RPC API
@@ -115,12 +119,13 @@ The default split separates the library from the CLI:
     ├── cli/                             # package cli: CLI presentation
     │   └── config.go
     └── internal/
-        ├── cmdsignals/
-        ├── libver/                      # the CLI module's own version
-        ├── loggerfactory/
         ├── templateutil/
-        ├── userdir/
-        └── versioninfo/
+        └── scaffolding/
+            ├── cmdsignals/
+            ├── cobralogger/
+            ├── libver/                  # the CLI module's own version
+            ├── userdir/
+            └── versioninfo/
 ```
 
 - `<name>` in `<name>lib` and `<name>cli` is the no-separator form, because both are importable path segments (`my-tool` → `mytoollib/`, `mytoolcli/`).
@@ -131,109 +136,7 @@ The default split separates the library from the CLI:
 - The CLI module's root package `<name>cli` holds only `version.go`.
 - No `go.mod` sits at the repository root.
 
-### Path mapping in a multi-module repository
-
-The shared references (configuration, config source, user dirs, versioning, workflows) and the cobra templates use single-module paths.
-Translate them with this table:
-
-| Single-module path or placeholder | Multi-module location |
-| --- | --- |
-| `<name-without-separator>/` (service package) | `<name>lib/` module root, `package <name>lib` |
-| `<name-without-separator>/config.go` | `<name>lib/config.go` |
-| `<name-without-separator>/cli/` | `<name>cli/cli/` |
-| `cmd/<name>/...` | `<name>cli/cmd/<name>/...` |
-| `pkg/<pkgname>/`, `api/` | inside `<name>lib/` |
-| `internal/<helper>/` | `internal/<helper>/` of the module whose code imports it |
-| `{{MODULE}}/{{NAME}}` import | `<base>/<name>lib` |
-| `{{MODULE}}/{{NAME}}/cli` import | `<base>/<name>cli/cli` |
-| `{{MODULE}}/cmd/{{NAME}}/commands` import | `<base>/<name>cli/cmd/<name>/commands` |
-| `{{MODULE}}/internal/<helper>` import | `<base>/<name>lib/internal/<helper>` or `<base>/<name>cli/internal/<helper>`, matching the importing file's module |
-| `version.go` at the module root | `<name>lib/version.go` (`Version()` only) and `<name>cli/version.go` (`package <name>cli`) |
-| `root "{{MODULE}}"` import | `root "<base>/<name>cli"` from the CLI module |
-| `justfile` at the module root | `justfile` at the repository root |
-| `package {{NAME}}`, `{{NAME}}.LoadConfig` | `package <name>lib`, `<name>lib.LoadConfig` |
-
-These keep the verbatim project name in both layouts: `defaultConfigDir`, `EnvPrefix`, the `{{NAME_UPPER}}_CONF` variable, the cobra `Use:` string, and the `/<name>` user-dir suffix.
-
-### Helpers per module
-
-Go's `internal/` rule stops at module boundaries.
-The CLI module cannot import `<name>lib/internal/...`, and the library module cannot import `<name>cli/internal/...`.
-Each module therefore carries its own copy of the helpers it uses.
-
-Run `copy_helper.sh` once per module, passing that module's root:
-
-- CLI module: `copy_helper.sh <repo>/<name>cli --cmdsignals-full` (cobra interface) copies `cmdsignals`, `libver`, `loggerfactory`, `userdir`, and `versioninfo`.
-  Write `internal/templateutil` there by hand with the config subcommand.
-- Library module: `copy_helper.sh <repo>/<name>lib --only libver,userdir`.
-  Drop `userdir` from the list when the service resolves no per-user directory.
-- Never copy `loggerfactory` into the library module.
-  It imports `github.com/spf13/cobra`, and `go mod tidy` would add cobra to the library's `go.mod`.
-  When library code logs at the trace or fatal level, declare the two levels in `<name>lib/internal/loglevel/loglevel.go`:
-  `LevelTrace = slog.Level(-8)` and `LevelFatal = slog.Level(12)`.
-  `loggerfactory` in the CLI module renders the same numeric values.
-
-Each module owns its `internal/libver/libver.go`, its root `version.go`, and its own version.
-See [versioning.md › Multi-module versions](versioning.md#multi-module-versions).
-
-### `go.work` and dependency resolution
-
-- Commit a `go.work` at the repository root that lists every module (`go work init ./<name>lib ./<name>cli`).
-  - `go work init` writes the running toolchain's version into the `go` line. Align it with the modules: `go work edit -go=<go version of go.mod>`.
-  - Inside the workspace, the CLI module compiles against the library module's working tree, so cross-module changes build and test together before any release.
-- Never add `replace` directives to a module's `go.mod`.
-  `go install <base>/<name>cli/cmd/<name>@<version>` refuses a module whose `go.mod` holds a `replace`.
-- `go install ...@<version>` ignores `go.work`, so a published CLI module resolves the library from its `require` line alone.
-- `go vet ./...` and `go test ./...` run inside one module.
-  From the repository root, `./...` matches no package; list the modules instead (`go vet ./<name>lib/... ./<name>cli/...`).
-
-### Requiring the library module
-
-The CLI module `require`s a real tagged version of the library module.
-
-Even in workspace mode the go command fetches the `go.mod` of every required version.
-A placeholder such as `require <base>/<name>lib v0.0.0` therefore breaks `go build` inside the workspace.
-
-Before the library module has its first tag:
-
-- Leave the library out of the CLI module's `go.mod`.
-- `go build`, `go vet`, and `go test` succeed in workspace mode.
-- `go mod tidy` in the CLI module fails with `cannot find module providing package <base>/<name>lib`.
-- Run `go mod tidy -e` instead. It records every other dependency and leaves the library unrequired.
-  `-e` hides every error, so read its output and accept only the library-resolution error.
-- `GOWORK=off go build ./...` fails until the requirement exists. The CLI module is not releasable yet.
-
-After the library module is tagged and pushed:
-
-1. In the CLI module: `go get <base>/<name>lib@<name>lib-version` (the bare `vX.Y.Z` of the tag).
-2. `go mod tidy` now succeeds without `-e`, as long as the CLI imports only library packages that the required tag contains.
-3. Before releasing the CLI module, check it against the tagged library: `GOWORK=off go build ./... && GOWORK=off go test ./...`.
-   A CLI change that relies on unreleased library code passes in the workspace and fails here.
-
-The same tidy failure returns whenever the CLI imports a library package that the required tag lacks.
-Tidy reports `module <base>/<name>lib@latest found (vX.Y.Z), but does not contain package ...`.
-Use `go mod tidy -e` with the same output check until the next library release, then bump the requirement.
-A new function in an existing package does not trigger this. Tidy only resolves packages.
-
-### Release order
-
-Release the library module first, then the CLI module, from the repository root.
-Each run of `just bump-release <module-dir>` releases one module with a prefixed tag (`<name>lib/v0.2.0`, `<name>cli/v0.2.0`).
-
-1. Release the library module: `just bump-release <name>lib`.
-2. In the CLI module, bump the requirement: `go get <base>/<name>lib@v0.2.0`, `go mod tidy`, run the `GOWORK=off` check, commit.
-3. Release the CLI module: `just bump-release <name>cli`.
-
-Run the steps one by one. A recipe that chains both releases skips step 2.
-See [versioning.md › Submodule tags](versioning.md#submodule-tags) for how `kama bump-libver` handles prefixes.
-
-### Adding more modules
-
-Split off another module only when a part's dependencies or release cadence differ from its neighbours.
-
-- Examples: generated RPC code with its own toolchain dependencies, or a heavy optional integration (a cloud SDK, a database driver) that most consumers do not need.
-- Each new module gets its own `go.mod`, its own entry in `go.work`, its own `internal/`, and its own prefixed tags.
-- Ask the user before splitting. Do not split speculatively.
+[multi-module.md](multi-module.md) covers the path mapping, the helpers per module, `go.work`, the library requirement, the release order, and when to add more modules.
 
 ## Main vs utility entry points
 
@@ -270,7 +173,7 @@ Read it before writing or updating a wrapper.
 ## Public RPC API (`api/`)
 
 Optional top-level directory holding the project's **public RPC API**: the schema sources and the code generated from them.
-Multi-module: `api/` lives in the library module, or in its own module when its generated code's dependencies differ (see [Adding more modules](#adding-more-modules)).
+Multi-module: `api/` lives in the library module, or in its own module when its generated code's dependencies differ (see [multi-module.md › Adding more modules](multi-module.md#adding-more-modules)).
 
 Create it only when the project actually exposes an RPC API — never speculatively.
 
@@ -373,11 +276,15 @@ Why:
 
 These apply to both CLI interfaces.
 Cobra-specific anti-patterns live in [cli-cobra.md › Cobra anti-patterns](cli-cobra.md#cobra-anti-patterns).
+Multi-module anti-patterns live in [multi-module.md › Anti-patterns](multi-module.md#anti-patterns).
+Versioning anti-patterns live in [versioning.md › Anti-patterns](versioning.md#anti-patterns).
+Configuration-model anti-patterns live in [configuration.md › Anti-patterns](configuration.md#anti-patterns).
 
 ### Layout & file placement
 
 - **`main.go` at the module root.** The entrypoint lives at `cmd/<name>/main.go`, so a second binary needs no import-path churn.
-- **Helper packages under `cmd/<name>/` or a separate `cmd/internal/` tree.** Every internal helper lives under the module-root `internal/`.
+- **Helper packages under `cmd/<name>/` or a separate `cmd/internal/` tree.** Every internal helper lives under the module-root `internal/`, and every copied helper under `internal/scaffolding/`.
+- **Project code under `internal/scaffolding/`.** The directory holds only what `copy_helper.sh` copies, and a re-run overwrites it. Project packages go elsewhere under `internal/`.
 - **Vendoring release code into the project.** The release flow is the external `kama bump-libver`, run through the `justfile` tasks (see [versioning.md › `just` tasks](versioning.md#just-tasks)).
   Do not add release code, release shell scripts, or a Makefile to the project.
 - **Vendoring a stdio-pipe helper into the project (e.g. a legacy `internal/stdiopipe/`).** Cancellable `os.Stdin` / `os.Stdout` / `os.Stderr` comes from the external `github.com/ngicks/go-common/iopipe` package — see [workflows.md › Cancellable stdio](workflows.md#cancellable-stdio-external--nothing-copied). Add the dependency only when concrete code needs it. (A project scaffolded by an older skill revision may still carry `internal/stdiopipe/` — leave it; migrate only on explicit user request.)
@@ -394,16 +301,6 @@ Cobra-specific anti-patterns live in [cli-cobra.md › Cobra anti-patterns](cli-
 - **Hyphens or underscores in the `<name-without-separator>` directory.** It is an importable package: `mytool/`, never `my-tool/` or `my_tool/`. See [Package name](#package-name-name-without-separator).
 - **Putting CLI-presentation code under `./cmd`** once the project has a service package. Printing, prompts, tables, color, and spinners live in `<name-without-separator>/cli/`.
 
-### Multi-module
-
-- **`replace` directives in a module's `go.mod`.** They break `go install <module>/cmd/<name>@<version>`. Use the committed `go.work`.
-- **A placeholder `require <base>/<name>lib v0.0.0` in the CLI module.** The go command fetches the required version's `go.mod` even in workspace mode, so the placeholder breaks the build. See [Requiring the library module](#requiring-the-library-module).
-- **Copying `loggerfactory` into the library module.** It imports cobra. See [Helpers per module](#helpers-per-module).
-- **Importing another module's `internal/` package.** Go rejects it. Copy the helper into each module that needs it.
-- **Running the validation chain only at the repository root.** `./...` stops at module boundaries. Run it in every touched module.
-- **Splitting modules speculatively.** Split only for different dependencies or release cadence, and ask first.
-- **Releasing the CLI module before the library module it needs.** Release the library, bump the requirement, then release the CLI.
-
 ### Service method options
 
 - **Passing a service method's options as positional parameters** (a tail of `depth int, force bool, ...` after the target args). Per-call options go in a single struct named `<Method>Option` — see [Service method options](#service-method-options-name-without-separator).
@@ -411,74 +308,3 @@ Cobra-specific anti-patterns live in [cli-cobra.md › Cobra anti-patterns](cli-
 - **Re-declaring callee option fields in a facade's option struct.** When method `XX` merely calls other exported methods, `XXOption` must **embed** each callee's `YYOption` (passing it through as `opt.YYOption`), not copy its fields.
 
   Copied fields drift the moment a callee's option grows.
-
-### Versioning
-
-- **Hand-editing `const Version = "..."` outside a release.** Use the `just bump-*` tasks. Manual edits drift from the tag and commit pair the tool produces.
-- **Renaming `Version`, switching it to `var`, or dropping the `//kama:textmod libver, format="ver"` directive.** `kama bump-libver` finds the version by the directive above a single `const Version = "..."`.
-
-  A `var` buys nothing: `-ldflags=-X` is redundant under the rewrite-and-commit flow, and tests do not need to swap the value.
-
-- **Adding anything beyond `const Version` to `internal/libver/libver.go`.** The package pins one constant at one fixed path, with no imports and no other symbols.
-
-  Build info and rendering live in `internal/versioninfo`. The public API lives in the root `version.go`.
-- **Importing `internal/libver` or `internal/versioninfo` outside the root `version.go`.** Every other package reads the version through `root.Version()` or `root.ReadVersionDetail()`.
-- **Putting the version API in the service package of a single-module project.** It goes in the module-root `version.go`, which never imports the service package.
-- **Importing the module root package without the `root` alias in `commands/version.go` or a std `main.go`.** The alias keeps it apart from the service package of the same name.
-- **Chaining several module releases in one `just` recipe.** Release one module per run, following [Release order](#release-order).
-- **Pinning kama in more than one place.** The `kama` variable of the `justfile` holds the only pin.
-- **Sharing one `libver` across modules.** Each module has its own `internal/libver/libver.go`, its own root `version.go`, and its own tags.
-
-### Configuration model
-
-- **Decoding the config file (or env) into a defaults-populated struct.** Decode into a **fresh zero `PartialConfig`** (all `nil`) and let `Apply` do the merge.
-
-  Unmarshaling JSON into an already-populated struct hits the v1 `encoding/json` merge edge cases; keep `unmarshalConfigFile` decode-only.
-
-- **Decoding the file straight into `Config`, or hand-rolling per-layer overlay code.** The file and env both decode/build into `PartialConfig` and merge through the one `Apply` method.
-
-  Do not write separate `if x != "" { cfg.X = x }` overlay loops per layer — that is the duplicated, drift-prone ceremony `Apply` exists to replace.
-
-  `Config` is materialized-only; nothing decodes into it.
-
-- **Getting the merge kind wrong in `Apply`.** Scalars and slices **overwrite** (a non-nil incoming value replaces); nested structs and maps **deep-merge** (recurse / key-union).
-
-  Do not element-wise-merge a slice, and do not blind-overwrite a nested sub-config or map (that silently clears the user's other keys).
-
-  Allocate a fresh map when merging so `Apply` does not mutate its base.
-- **Putting pointers on `Config` fields.** `Config` is the materialized type — value fields only; it always holds a concrete, fully-merged value.
-
-  The present/absent distinction lives in `PartialConfig` (`*T`, `*PartialSub`, nil map/slice), never in `Config`.
-
-  (Sole exception: a field the _service_ genuinely needs as three-state at runtime, with no sensible default.)
-
-- **Letting `Config` and `PartialConfig` drift.** They mirror each other field-for-field with identical json tags (and each nested `Sub` / `PartialSub` pair likewise).
-
-  Adding a field means touching both, plus the `Apply` line and the env read — see the add-a-field checklist in [configuration.md](configuration.md#lint-growth-and-adding-a-field).
-
-- **Using `,omitempty` on `PartialConfig`'s JSON tag.** The JSON tag uses `,omitzero` (Go 1.24+): `,omitempty` drops a non-nil empty slice/map on marshal — erasing the "present, overwrite with empty" signal — and an untagged field serializes every absent field as explicit `null`.
-
-  `,omitzero` drops only true absence (nil) and keeps explicit zeros.
-
-  (The YAML tag _must_ use `,omitempty` because YAML has no `omitzero`; that's an accepted limitation — JSON is the faithful medium for serializing a partial. `Config` itself takes no omit option on either tag, since config rendering prints the full resolved config.)
-- **Giving config fields only one format's tags.** Every `Config` / `PartialConfig` field carries **both** `json:` and `yaml:` tags, even in a single-format project, so adopting or switching format never touches the field set.
-
-  Omitting the `yaml:` tag makes a YAML key silently fall back to Go's field-name casing.
-
-- **Loading and blending more than one config file.** There is exactly one config file per run.
-
-  In _both_ mode, `configPath` returns the first existing of `config.yaml` → `config.yml` → `config.json` (YAML wins) and stops; do **not** read several and merge them.
-
-  The layering is `defaults < (one) file < env < flags`, never `defaults < json-file < yaml-file`.
-
-- **Binding service-config flags directly into `Config` (`&cfg.Field`).** That lets a flag's default clobber file/env values, inverting the `defaults < file < env < flags` order.
-
-  Bind to locals and overlay only the explicitly-set ones — see [configuration.md › Flag overlay](configuration.md#flag-overlay-the-flags-win-step-in-cmd). (`loggerfactory` is the lone env-over-flags exception, and only for logger config.)
-
-- **Hand-building the config path as `$HOME/.config/...`.** Use `os.UserConfigDir()` — it honors `$XDG_CONFIG_HOME` and is platform-native on macOS / Windows.
-
-  Resolution order: `--config` flag, then `$<NAME>_CONF`, then `os.UserConfigDir()`.
-
-- **Writing app files into a `~/.<name>/` home-dir dotdir, or hand-building any other XDG path (`$HOME/.cache/...`, `$HOME/.local/share/...`).** The home directory takes no per-app subdirectory at all — `~/.<name>` is the legacy layout the XDG spec replaces.
-
-  Resolve cache via `os.UserCacheDir()`, and data / state / runtime via the `internal/userdir` helper, appending `/<name>` in the app-specific layer — see [user-dirs.md](user-dirs.md).
