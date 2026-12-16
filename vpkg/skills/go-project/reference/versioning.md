@@ -33,7 +33,6 @@ A module with `internal/scaffolding/libver` carries these pieces:
   - A module with a binary also exposes `VersionDetail` and `ReadVersionDetail()`.
 - `justfile`: the `tag-release`, `tag-rc`, `tag-experimental`, and `bump-libver` tasks that run `kama bump-libver`.
   A multi-module repository has one `justfile` for all modules.
-- `kama-tag-rc.yaml`: the `kama run` spec `tag-rc` computes the release candidate version with. It sits beside the `justfile`.
 
 A module with a binary adds two more:
 
@@ -236,7 +235,7 @@ What it does:
 3. It requires a clean work tree, a branch, and an absent tag.
 4. It rewrites `const Version` and commits.
    - A development version (pre-release `devel` or `devel.<n>`) gets the commit `👷: start <tag> development cycle` and no tag,
-     unless `--target prerelease` produced it.
+     unless `--target prerelease` or `--target rc` produced it.
    - Any other version gets a release commit and an annotated tag. The subject depends on the pre-release:
      - none: `🔖: release <tag>`.
      - `rc`, `rc.<n>`, `rc<n>`: `🔖: release candidate <tag>`.
@@ -251,9 +250,10 @@ Arguments and flags:
 
 - The positional argument is the module directory relative to the repository root. Empty means the root module.
   `kama bump-libver --release mytoollib` tags `mytoollib/v0.2.0`.
-- `--target major|minor|patch|extra|prerelease` increments that component.
+- `--target major|minor|patch|extra|prerelease|rc` increments that component.
   `major`, `minor`, `patch`, and `extra` keep the pre-release. `prerelease` increments its last numeric identifier, or appends `.1`.
   The result of `prerelease` is always committed as a release and tagged.
+  `rc` sets the pre-release to the next release candidate: `rc.<n+1>` from `rc.<n>`, and `rc.1` from any other pre-release. Its result is always tagged, and it excludes `--release`.
 - `--release` drops the pre-release and build metadata, after `--target` if given.
   On `vX.Y.Z-devel`, `--release` alone gives `vX.Y.Z`.
 - `--set <version>` gives the new version directly.
@@ -267,9 +267,7 @@ Pre-release behavior:
 
 - `--target prerelease` on `vX.Y.Z-devel` yields `vX.Y.Z-devel.1`: committed as experimental and tagged.
 - `--target prerelease` on `vX.Y.Z-devel.1` yields `vX.Y.Z-devel.2`, and on `vX.Y.Z-rc.1` yields `vX.Y.Z-rc.2`. Both are tagged.
-- `--set vX.Y.Z-rc.1` on a development version commits and tags `vX.Y.Z-rc.1`.
-- No flag starts a release candidate from a development version.
-  The `tag-rc` task computes `rc.1` or the next `rc.<n>` and passes it to `--set`.
+- `--target rc` on `vX.Y.Z-devel` or `vX.Y.Z-devel.2` yields `vX.Y.Z-rc.1`, and on `vX.Y.Z-rc.1` yields `vX.Y.Z-rc.2`. Both are tagged.
 - The source keeps the tagged pre-release version until the next bump. No development cycle commit follows a pre-release.
 - A full cycle:
 
@@ -286,30 +284,18 @@ The release tasks live in a `justfile`.
 Single-module: the `justfile` sits at the module root. Multi-module: it sits at the repository root.
 When the project already has a `justfile`, add the recipes to it. Never add a Makefile.
 
-The tasks are two files: the recipes, and the `kama run` spec of `tag-rc`.
-
-Copy this block verbatim. `{{kama}}`, `{{args}}`, `{{module}}`, and `{{justfile_directory()}}` are `just` interpolations. Leave them as they are:
+Copy this block verbatim. `{{kama}}` and `{{args}}` are `just` interpolations. Leave them as they are:
 
 ```just
-kama := "go run github.com/ngicks/kama/kamacli/cmd/kama@03a9b451df4049b6760a0e526dc508ec80a1b24f"
+kama := "go run github.com/ngicks/kama/kamacli/cmd/kama@0b8bdfbb5f3c840d900753548d5fec5d87d23e73"
 
 # Tag a final release, then start the next development cycle.
 tag-release *args:
     {{kama}} bump-libver --release {{args}}
 
-# Tag a release candidate: rc.1, or the next rc.N. module is the module directory.
-tag-rc module="." *args:
-    #!/bin/sh
-    set -eu
-    libver="{{module}}/internal/scaffolding/libver/libver.go"
-    # The spec rewrites libver.go in place, and the restore after it would
-    # drop an uncommitted edit of that file.
-    git diff --quiet HEAD -- "$libver"
-    {{kama}} -C "{{module}}" run "{{justfile_directory()}}/kama-tag-rc.yaml"
-    version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' "$libver")"
-    # kama bump-libver requires a clean work tree and makes the commit itself.
-    git restore -- "$libver"
-    {{kama}} bump-libver --set "$version" {{args}} "{{module}}"
+# Tag a release candidate: rc.1, or the next rc.N.
+tag-rc *args:
+    {{kama}} bump-libver --target rc {{args}}
 
 # Tag an experimental version: increment the pre-release.
 tag-experimental *args:
@@ -320,48 +306,9 @@ bump-libver *args:
     {{kama}} bump-libver {{args}}
 ```
 
-Copy this spec verbatim to `kama-tag-rc.yaml` beside the `justfile`:
-
-```yaml
-# The kama run spec of `just tag-rc`. It rewrites the version tagged
-# //kama:textmod libver to the next release candidate: rc.N+1 when the
-# pre-release is rc.N, rc.1 otherwise.
-version: 1
-steps:
-  root:
-    proc: overlayfs.open
-  load:
-    proc: packages.load
-    in: root
-    param:
-      patterns: [./...]
-  replace:
-    proc: textmod.replace
-    in: load
-    out: root
-    param:
-      mods:
-        libver: |
-          {{- $pre := verPre .Value -}}
-          {{- if hasPrefix "rc." $pre -}}
-          {{- withPre (printf "rc.%d" (add (toInt (trimPrefix "rc." $pre)) 1)) .Value -}}
-          {{- else -}}
-          {{- withPre "rc.1" .Value -}}
-          {{- end -}}
-  final:
-    proc: overlayfs.copy_down
-    in: root
-    after: [replace]
-```
-
 - The `kama` variable holds the only pin. The pin is a commit hash until kama publishes tags. Update it in that one variable.
-- `tag-release`, `tag-experimental`, and `bump-libver` are one thin `kama bump-libver` call each, with no version arithmetic.
-- `tag-rc` is longer because `kama bump-libver` has no flag that starts a release candidate.
-  The spec computes the version with a `text/template`. The recipe reads it, restores the file, and hands it to `kama bump-libver --set`.
-  The checks, the commit, the tag, and the push stay in `kama bump-libver`.
-- `tag-rc` takes the module directory first, `.` by default, because it reads `libver.go` of that module.
-  Flags follow it: `just tag-rc . --dry-run`, `just tag-rc mytoollib --skip-push`.
-- The other recipes pass every argument through: `just tag-release --dry-run`, `just tag-release mytoollib`, `just bump-libver --target minor --release`.
+- Every recipe is one thin `kama bump-libver` call, with no version arithmetic.
+- Every recipe passes its arguments through: `just tag-release --dry-run`, `just tag-rc mytoollib`, `just bump-libver --target minor --release`.
 
 Usage:
 

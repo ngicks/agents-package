@@ -51,7 +51,7 @@ A library-only project has no binary, so it has no `cmd/` and no CLI interface.
    Placement of further packages follows [layout.md › Single-module layout](layout.md#single-module-layout): reusable code not specific to the library goes to `pkg/<pkgname>/`, and unimportable helpers go to `internal/`.
 3. Add optional pieces only when the user asked for them: a version, `config.go`, per-user dirs.
    Copy helpers with `"${SKILL-DIR}/copy_helper.sh" <root> --only <pkgs>`.
-   A version means `--only libver`, a `version.go` with `Version()` in the existing root package, and the `justfile` with its `kama-tag-rc.yaml` ([versioning.md](versioning.md#module-root-versiongo)).
+   A version means `--only libver`, a `version.go` with `Version()` in the existing root package, and the `justfile` ([versioning.md](versioning.md#module-root-versiongo)).
    Never run the script without `--only` here: the default set includes `cobralogger`, which imports cobra.
 4. `go mod tidy` when dependencies were added.
 5. Run the post-edit validation chain ([SKILL.md › Post-edit validation](../SKILL.md#post-edit-validation)).
@@ -93,7 +93,7 @@ Generation steps (relative to the module root):
 5. Write the version pieces:
 
    - `<root>/version.go`, the root package with `Version()`, `VersionDetail`, and `ReadVersionDetail()` ([template](versioning.md#module-root-versiongo)).
-   - `<root>/justfile` and `<root>/kama-tag-rc.yaml` with the release tasks ([blocks](versioning.md#just-tasks)). Add the recipes when a `justfile` already exists.
+   - `<root>/justfile` with the release tasks ([block](versioning.md#just-tasks)). Add the recipes when a `justfile` already exists.
    - `cmd/<name>/commands/version.go` ([template](cobra-command-templates.md#cmdnamecommandsversiongo)).
 6. Write the `config` subcommand — three files:
 
@@ -158,7 +158,7 @@ CLI module (`<name>cli/`):
 Workspace and resolution:
 
 11. At the repository root: `go work init ./<name>lib ./<name>cli`, then `go work edit -go=<go version of the modules>`.
-    Write `<repo>/justfile` and `<repo>/kama-tag-rc.yaml` with the release tasks ([blocks](versioning.md#just-tasks)).
+    Write `<repo>/justfile` with the release tasks ([block](versioning.md#just-tasks)).
 12. In `<name>cli/`: run `go mod tidy -e`, because the library module has no release tag yet.
     Accept only the `cannot find module providing package <base>/<name>lib` error in its output.
     Later edits follow the same rule whenever the CLI imports a library package that the required tag lacks.
@@ -230,7 +230,6 @@ See [versioning.md › `kama bump-libver`](versioning.md#kama-bump-libver) for t
 | --- | --- | --- |
 | [`version.go`](versioning.md#module-root-versiongo) | `<root>/version.go` | The root package's version API: `Version()`, plus `VersionDetail` / `ReadVersionDetail()` in a module with a binary. With `libver`. |
 | [`justfile`](versioning.md#just-tasks) | `<root>/justfile` (multi-module: repository root) | `tag-release`, `tag-rc`, `tag-experimental`, `bump-libver` over the pinned `kama`. With `libver`. Copied verbatim. |
-| [`kama-tag-rc.yaml`](versioning.md#just-tasks) | beside the `justfile` | The `kama run` spec `tag-rc` computes the release candidate version with. With `libver`. Copied verbatim. |
 | [`cmd/{{NAME}}/main.go` (std)](cli-std.md#cmdnamemaingo-template) | `<root>/cmd/<name>/main.go` | Std interface: help message, flag block, `main`, `run`. |
 | [`{{NAME}}/config.go`](config-source.md) | `<root>/<name-without-separator>/config.go` | Top `const` block, `Config` + `DefaultConfig`, `PartialConfig` + `Apply`, `unmarshalConfigFile`, and `LoadConfig` (defaults < file < env). Cobra: always. Std: optional. |
 | [`{{NAME}}/cli/config.go`](config-rendering.md#namecliconfiggo-presentation) | `<root>/<name-without-separator>/cli/config.go` | `RenderConfig` + `TemplateFuncHelp`. Writes to the passed `io.Writer`. |

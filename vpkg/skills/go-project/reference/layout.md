@@ -27,7 +27,6 @@ The other references write paths in single-module form (`internal/...`, `cmd/<na
 <module-root>/
 ├── go.mod
 ├── justfile                             # with libver: the tag-release / tag-rc / tag-experimental / bump-libver tasks
-├── kama-tag-rc.yaml                     # with libver: the kama run spec of tag-rc
 ├── version.go                           # with libver: the root package; Version(), VersionDetail, ReadVersionDetail()
 ├── cmd/
 │   └── <name>/                          # contents depend on the CLI interface
