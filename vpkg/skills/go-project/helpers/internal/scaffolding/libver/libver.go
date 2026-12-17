@@ -14,9 +14,10 @@ package libver
 //	just tag-rc            # v0.2.0-devel -> tag v0.2.0-rc.1, then rc.2, ...
 //	just tag-experimental  # v0.2.0-devel -> tag v0.2.0-devel.1, then devel.2, ...
 //
-// In a multi-module repository, pass the module directory, such as
-// "just tag-release mytoollib". Edit by hand only when the release tool is
-// unavailable (e.g. cherry-pick of a release commit).
+// In a multi-module repository, each task releases every module in
+// dependency order, and "just bump-libver --release mytoollib" releases one
+// module. Edit by hand only when the release tool is unavailable (e.g.
+// cherry-pick of a release commit).
 //
 //kama:textmod libver, format="ver"
 const Version = "v0.0.0-devel"

@@ -123,10 +123,11 @@ In a multi-module repository, run the chain inside every module the edit touched
 1. `go mod tidy`, only when imports or dependencies changed.
    Multi-module: when the CLI module imports a library package that its required library tag lacks (always true before the first tag), use `go mod tidy -e`.
    See [multi-module.md › Requiring the library module](reference/multi-module.md#requiring-the-library-module).
-2. Format the changed files.
-   - With a golangci-lint config (`.golangci.{yaml,yml,toml,json}`) that has a `formatters.enable` block, run `golangci-lint fmt <changed_files>`.
-   - Otherwise run `goimports -w <changed_files>`.
-   - When `goimports` is missing, fall back to `gofmt -w` and report the missing tool. Do not install it.
+2. Format and lint with the project's tooling.
+   - An existing project keeps the formatter and linter its configuration shows, such as `.golangci.{yaml,yml,toml,json}`.
+   - When no formatter or linter configuration exists (a scaffold, or an unconfigured project), ask the user once which tooling to use.
+     Offer `golangci-lint fmt <changed_files>` and `golangci-lint run ./...` as the default choice.
+   - When the chosen tool is missing, report it. Do not install it.
 3. `go vet ./...` for the whole module.
    Cobra interface: the wrapper chain crosses package boundaries on `parent.AddCommand`, so package-scoped vet is unsafe.
 4. `go test ./...` for the whole module.

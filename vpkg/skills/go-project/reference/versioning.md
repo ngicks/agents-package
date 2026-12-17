@@ -18,6 +18,9 @@ Std interface and library-only projects: they are optional and come together wit
 - [Version output](#version-output)
 - [`kama bump-libver`](#kama-bump-libver)
 - [`just` tasks](#just-tasks)
+  - [Single-module block](#single-module-block)
+  - [Multi-module block](#multi-module-block)
+  - [Usage](#usage)
 - [Multi-module versions](#multi-module-versions)
   - [Submodule tags](#submodule-tags)
 - [Anti-patterns](#anti-patterns)
@@ -32,7 +35,7 @@ A module with `internal/scaffolding/libver` carries these pieces:
   - Every such module exposes `Version()`.
   - A module with a binary also exposes `VersionDetail` and `ReadVersionDetail()`.
 - `justfile`: the `tag-release`, `tag-rc`, `tag-experimental`, and `bump-libver` tasks that run `kama bump-libver`.
-  A multi-module repository has one `justfile` for all modules.
+  A multi-module repository has one `justfile` for all modules. Its release tasks release every module in dependency order and pin each module to the versions tagged before it.
 
 A module with a binary adds two more:
 
@@ -63,9 +66,10 @@ package libver
 //	just tag-rc            # v0.2.0-devel -> tag v0.2.0-rc.1, then rc.2, ...
 //	just tag-experimental  # v0.2.0-devel -> tag v0.2.0-devel.1, then devel.2, ...
 //
-// In a multi-module repository, pass the module directory, such as
-// "just tag-release mytoollib". Edit by hand only when the release tool is
-// unavailable (e.g. cherry-pick of a release commit).
+// In a multi-module repository, each task releases every module in
+// dependency order, and "just bump-libver --release mytoollib" releases one
+// module. Edit by hand only when the release tool is unavailable (e.g.
+// cherry-pick of a release commit).
 //
 //kama:textmod libver, format="ver"
 const Version = "v0.0.0-devel"
@@ -83,6 +87,13 @@ The contract with `kama bump-libver`:
   Build info and rendering live in `internal/scaffolding/versioninfo`.
 - Only the module root `version.go` imports `internal/scaffolding/libver`.
   Every other package reads the version through the root package.
+
+The first version:
+
+- A new project starts at `v0.0.0-devel`, the value the copied file carries.
+- When versioning joins an existing project, ask the user for the starting version before writing `const Version`.
+  Offer a suggestion read from `git tag`: the development version after the highest release tag, such as `v1.4.1-devel` after `v1.4.0`.
+  With no tag, suggest `v0.0.0-devel`.
 
 ## Module-root `version.go`
 
@@ -125,7 +136,9 @@ Placement and naming:
 - Single-module with a binary: `<module-root>/version.go` is a new root package.
   It holds only the version API, and the service package stays at `<name-without-separator>/`.
   Both packages then carry the same package name.
-- Single-module library-only: the root package already exists as `<name-without-separator>.go`, and `version.go` joins it.
+- Single-module library-only: `version.go` joins the root package beside `go.mod`.
+  When the module has no package beside `go.mod` and keeps all Go code in subdirectories, `version.go` starts the root package there.
+  When something blocks that, such as a `main` package or a conflicting file at the module root, ask the user where to put it.
 - Multi-module: `<name>lib/version.go` joins `package <name>lib` and exposes only `Version()`.
   `<name>cli/version.go` creates the root package `package <name>cli` of the CLI module and exposes all three symbols.
 - Drop the package doc comment from `version.go` when another file of the package already carries one.
@@ -263,28 +276,29 @@ Arguments and flags:
 - `--skip-push` commits and tags locally without pushing.
 - `--remote` (default `origin`), `--id` (default `libver`), and `--devel-suffix` (default `devel`) change the defaults.
 
-Pre-release behavior:
+The source keeps a tagged pre-release version until the next bump. No development cycle commit follows a pre-release.
+A full cycle:
 
-- `--target prerelease` on `vX.Y.Z-devel` yields `vX.Y.Z-devel.1`: committed as experimental and tagged.
-- `--target prerelease` on `vX.Y.Z-devel.1` yields `vX.Y.Z-devel.2`, and on `vX.Y.Z-rc.1` yields `vX.Y.Z-rc.2`. Both are tagged.
-- `--target rc` on `vX.Y.Z-devel` or `vX.Y.Z-devel.2` yields `vX.Y.Z-rc.1`, and on `vX.Y.Z-rc.1` yields `vX.Y.Z-rc.2`. Both are tagged.
-- The source keeps the tagged pre-release version until the next bump. No development cycle commit follows a pre-release.
-- A full cycle:
-
-  ```sh
-  just tag-experimental   # v0.2.0-devel   -> tags v0.2.0-devel.1
-  just tag-rc             # v0.2.0-devel.1 -> tags v0.2.0-rc.1
-  just tag-rc             # v0.2.0-rc.1    -> tags v0.2.0-rc.2
-  just tag-release        # v0.2.0-rc.2    -> tags v0.2.0, then commits v0.2.1-devel
-  ```
+```sh
+just tag-experimental   # v0.2.0-devel   -> tags v0.2.0-devel.1
+just tag-rc             # v0.2.0-devel.1 -> tags v0.2.0-rc.1
+just tag-rc             # v0.2.0-rc.1    -> tags v0.2.0-rc.2
+just tag-release        # v0.2.0-rc.2    -> tags v0.2.0, then commits v0.2.1-devel
+```
 
 ## `just` tasks
 
 The release tasks live in a `justfile`.
-Single-module: the `justfile` sits at the module root. Multi-module: it sits at the repository root.
+Single-module: the `justfile` sits at the module root and uses the single-module block.
+Multi-module: the `justfile` sits at the repository root and uses the multi-module block.
 When the project already has a `justfile`, add the recipes to it. Never add a Makefile.
 
-Copy this block verbatim. `{{kama}}` and `{{args}}` are `just` interpolations. Leave them as they are:
+`{{kama}}`, `{{args}}`, and the other `{{...}}` are `just` interpolations. Leave them as they are.
+The `kama` variable holds the only pin. The pin is a commit hash until kama publishes tags. Update it in that one variable.
+
+### Single-module block
+
+Copy this block verbatim:
 
 ```just
 kama := "go run github.com/ngicks/kama/kamacli/cmd/kama@0b8bdfbb5f3c840d900753548d5fec5d87d23e73"
@@ -306,39 +320,120 @@ bump-libver *args:
     {{kama}} bump-libver {{args}}
 ```
 
-- The `kama` variable holds the only pin. The pin is a commit hash until kama publishes tags. Update it in that one variable.
 - Every recipe is one thin `kama bump-libver` call, with no version arithmetic.
-- Every recipe passes its arguments through: `just tag-release --dry-run`, `just tag-rc mytoollib`, `just bump-libver --target minor --release`.
+- Every recipe passes its arguments through: `just tag-release --dry-run`, `just bump-libver --target minor --release`.
 
-Usage:
+### Multi-module block
+
+Copy this block verbatim, then fill `modules` and `base` as their comments describe.
+
+```just
+kama := "go run github.com/ngicks/kama/kamacli/cmd/kama@0b8bdfbb5f3c840d900753548d5fec5d87d23e73"
+
+# Module directories in dependency order: a module may require the ones before it.
+modules := "<name>lib <name>cli"
+
+# The module path prefix shared by every module.
+base := "<base module path>"
+
+# Tag a final release of every module, then start their next development cycles.
+tag-release *args: (_tag-all "--release" args)
+
+# Tag a release candidate of every module: rc.1, or the next rc.N.
+tag-rc *args: (_tag-all "--target rc" args)
+
+# Tag an experimental version of every module: increment the pre-release.
+tag-experimental *args: (_tag-all "--target prerelease" args)
+
+# Bump the version of one module with kama bump-libver. args pass through.
+bump-libver *args:
+    {{kama}} bump-libver {{args}}
+
+# Bump every module in order, pinning each to the versions tagged before it.
+_tag-all flags *args:
+    #!/bin/sh
+    set -eu
+    dry_run=false
+    for a in {{args}}; do
+        case "$a" in
+        --dry-run) dry_run=true ;;
+        # go get fetches the earlier modules' tags from the remote.
+        --skip-push | --no-commit)
+            echo "$a: the next module's go get needs the pushed tag; run just bump-libver per module instead" >&2
+            exit 1 ;;
+        esac
+    done
+    tagged=""
+    for m in {{modules}}; do
+        if [ -n "$tagged" ] && $dry_run; then
+            echo "dry run: skip pinning$tagged in $m"
+        elif [ -n "$tagged" ]; then
+            for d in $tagged; do
+                # After --release the tag sits on HEAD's parent; describe finds the nearest one.
+                v=$(git describe --tags --abbrev=0 --match "$d/v*")
+                (cd "$m" && GOWORK=off go get "{{base}}/$d@${v##*/}")
+            done
+            # tidy drops a requirement the module does not import. GOWORK=off
+            # checks the module against the tagged requirements, not the workspace.
+            (cd "$m" && go mod tidy && GOWORK=off go build ./... && GOWORK=off go test ./...)
+            git add -- "$m/go.mod"
+            if [ -e "$m/go.sum" ]; then git add -- "$m/go.sum"; fi
+            if ! git diff --cached --quiet; then
+                pins=""
+                for d in $tagged; do
+                    if req=$(cd "$m" && GOWORK=off go list -m "{{base}}/$d" 2>/dev/null); then
+                        pins="${pins:+$pins, }$d at ${req##* }"
+                    fi
+                done
+                # kama refuses a dirty work tree, so the pin is committed before it runs.
+                git commit -q -m "📦($m): pin ${pins:-dependencies}"
+            fi
+        fi
+        {{kama}} bump-libver {{flags}} {{args}} "$m"
+        tagged="$tagged $m"
+    done
+```
+
+`tag-release`, `tag-rc`, and `tag-experimental` walk `modules` in order.
+Before releasing each module after the first, `_tag-all` pins it:
+
+1. `go get` every earlier module at the version this run tagged, then `go mod tidy`.
+2. `GOWORK=off go build ./...` and `GOWORK=off go test ./...`.
+3. Commit `go.mod` and `go.sum` alone as `📦(<module>): pin <dep> at <version>`, when they changed.
+   The next `kama bump-libver` push carries the commit.
+
+- The arguments are flags for every `kama bump-libver` call. kama rejects a module directory there.
+- `--dry-run` passes through and skips every pin step with one line each.
+- `--skip-push` and `--no-commit` fail before any change, because `go get` needs the pushed tags.
+- `bump-libver` releases one module: `just bump-libver --release <name>cli`.
+
+### Usage
 
 - `just tag-release`: tag `vX.Y.Z` from `vX.Y.Z-devel` or from a pre-release of it, then start `vX.Y.(Z+1)-devel`.
 - `just tag-rc`: tag `vX.Y.Z-rc.1`, or `vX.Y.Z-rc.(N+1)` from `vX.Y.Z-rc.N`.
 - `just tag-experimental`: tag `vX.Y.Z-devel.1` from `vX.Y.Z-devel`, then `devel.2`.
   It increments any pre-release, so on `vX.Y.Z-rc.1` it tags `vX.Y.Z-rc.2`.
-- `just bump-libver --target minor --release`: release the next minor version.
+- `just bump-libver --target minor --release`: release the next minor version. Multi-module: append the module directory.
 
 ## Multi-module versions
 
-In a multi-module repository every module versions and releases on its own.
+In a multi-module repository every module carries its own version and its own tags.
 
 - Each module carries its own `internal/scaffolding/libver/libver.go` with its own `const Version` and directive.
   Copy it with `copy_helper.sh <module-root>` (or `--only libver,...`) once per module.
 - Each module has its own root `version.go`: `<name>lib/version.go` exposes `Version()`; `<name>cli/version.go` also exposes `VersionDetail` and `ReadVersionDetail()`.
 - The CLI's version output reports the CLI module's own version.
   The commit in `versioninfo` identifies the library code built into the binary.
-- One `justfile` at the repository root serves every module. The module directory is the argument:
-  `just tag-release <name>lib`, `just tag-rc <name>cli`.
-- Release one module per run. Do not chain the library and the CLI in one recipe.
-  The CLI module needs a `go get` and `go mod tidy` step between the two releases.
-  The procedure lives in [multi-module.md › Release order](multi-module.md#release-order).
+- One `justfile` at the repository root serves every module with the [multi-module block](#multi-module-block).
+  `just tag-release` releases the library module, pins the CLI module to the new library tag, then releases the CLI module.
+  The procedure and its recovery steps live in [multi-module.md › Release order](multi-module.md#release-order).
 
 ### Submodule tags
 
 A module below the repository root tags with its directory as the prefix: `<name>lib/v0.2.0`, `nested/dir/v0.2.0`.
 `go list -m <module>@v0.2.0` resolves the prefixed tag.
 
-- The positional argument of `kama bump-libver` names the directory: `just tag-release <name>lib` tags `<name>lib/v0.2.0`.
+- The positional argument of `kama bump-libver` names the directory: `just bump-libver --release <name>lib` tags `<name>lib/v0.2.0`.
 - The tag and the commit messages carry the prefix.
 - `const Version` holds the bare version (`v0.2.0`). The package does not know its directory.
 - `kama bump-libver` searches the packages of that module for the directive, so the module keeps its own `internal/scaffolding/libver/libver.go`.
@@ -356,7 +451,8 @@ A module below the repository root tags with its directory as the prefix: `<name
 - **Importing `internal/scaffolding/libver` or `internal/scaffolding/versioninfo` outside the root `version.go`.** Every other package reads the version through `root.Version()` or `root.ReadVersionDetail()`.
 - **Putting the version API in the service package of a single-module project.** It goes in the module-root `version.go`, which never imports the service package.
 - **Importing the module root package without the `root` alias in `commands/version.go` or a std `main.go`.** The alias keeps it apart from the service package of the same name.
-- **Chaining several module releases in one `just` recipe.** Release one module per run, following [Release order](multi-module.md#release-order).
+- **Releasing the modules of a multi-module repository one by one with `just bump-libver`.** The hand-run chain skips or misorders the pin step. Use the [multi-module block](#multi-module-block); `bump-libver` serves recovery and one-off bumps.
+- **Editing `modules` out of dependency order.** A module pins only the modules listed before it.
 - **Pinning kama in more than one place.** The `kama` variable of the `justfile` holds the only pin.
 - **Sharing one `libver` across modules.** Each module has its own `internal/scaffolding/libver/libver.go`, its own root `version.go`, and its own tags.
 

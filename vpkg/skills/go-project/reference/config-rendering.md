@@ -164,6 +164,7 @@ Notes:
   The default output stays **JSON even in a YAML project** — it needs no extra dependency and is valid YAML; swap `json.MarshalIndent` for `yaml.Marshal` in `RenderConfig` if you prefer YAML output.
 
 - **What it shows**: the `defaults < file < env` layers — _not_ a specific service command's flag overrides, which are applied per-command in that command's run function.
-- **`templateutil` is `internal` and shared.** It is the one place template helpers live, so every renderer exposes the same funcs. `FuncMap` ↔ `FuncDocs` are kept in lockstep by a test (mirror crabswarm's `TestFuncDocs_MatchesFuncMap`).
+- **`templateutil` is `internal` and shared.** It is the one place template helpers live, so every renderer exposes the same funcs. `FuncMap` ↔ `FuncDocs` are kept in lockstep by a test in `templateutil_test.go`.
+  The test asserts that the set of `FuncMap()` keys equals the set of `FuncDocs()` names, with no duplicate name and no empty `Usage` or `Desc`.
 - **Secrets**: if `Config` carries credentials, give it a `MarshalJSON` that redacts them (or omit those fields) — rendering prints to stdout, and the `json` helper routes through the marshaler too.
 - If the project name is not a valid Go identifier, the `<name-without-separator>` directory is already its sanitized form (see [layout.md › Package name](layout.md#package-name-name-without-separator)), so the imports need no alias — `import "{{MODULE}}/mytool"` and `"{{MODULE}}/mytool/cli"`.

@@ -223,6 +223,12 @@ func run{{SubPascal}}(cmd *cobra.Command, args []string) error {
 
 After scaffolding, add `{{subCamel}}Cmd(cmd)` to `zzRootCmd()` (or the enclosing parent's wrapper if nested).
 
+A leaf that loads config receives the persistent `--config` value as a second wrapper parameter, the way `configCmd` does:
+
+- Signature: `func {{subCamel}}Cmd(parent *cobra.Command, flagConfig *string)`.
+- Wiring in `zzRootCmd()`: `{{subCamel}}Cmd(cmd, &flagConfig)`. A nested leaf gets the pointer through its parent wrapper, which takes the same parameter.
+- `RunE` is a closure that forwards `*flagConfig` at run time, and the run function calls `{{NAME}}.LoadConfig(flagConfig)`.
+
 ## `cmd/{{NAME}}/commands/<parent>.go` (parent group — no `RunE`)
 
 ```go
@@ -458,7 +464,7 @@ Notes:
 ```
 module {{MODULE}}
 
-go {{GO_VERSION}} // latest major with .0, e.g. 1.26.0
+go {{GO_VERSION}} // the installed toolchain's 1.N with patch 0, e.g. 1.27.0
 
 require (
 	github.com/caarlos0/env/v11 v0.0.0              // env parsing; `go get github.com/caarlos0/env/v11@latest` — confirm /v11 is still the current major
@@ -475,12 +481,12 @@ Multi-module: the template splits across the two modules.
 - `<name>lib/go.mod` (`module <base>/<name>lib`) requires only what the service uses: `caarlos0/env/v11`, and `go.yaml.in/yaml/v4` for YAML.
   It never requires cobra, `atomicsignal`, or `contextkey`.
 - `<name>cli/go.mod` (`module <base>/<name>cli`) requires cobra, `atomicsignal`, and `contextkey`, plus `<base>/<name>lib` at a tagged version.
-  Leave the library out until its first tag exists. See [multi-module.md › Requiring the library module](multi-module.md#requiring-the-library-module).
+  Leave the library out until its first tag exists. The first `just tag-release` adds the requirement. See [multi-module.md › Requiring the library module](multi-module.md#requiring-the-library-module).
 - Neither file holds a `replace` directive.
 
 Version policy:
 
-- **Go version**: latest major with `.0` (e.g. `go 1.26.0`).
+- **Go version**: the installed toolchain's `1.N` with patch `0` (e.g. `go 1.27.0` under go1.27.4).
 
   User may override with an explicit version.
 

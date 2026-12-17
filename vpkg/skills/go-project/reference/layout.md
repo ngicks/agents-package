@@ -85,7 +85,7 @@ Why this shape:
 - The version splits across `internal/scaffolding/libver` (the constant), the root package `version.go` (the public version API), and `internal/scaffolding/versioninfo` (build info and rendering). See [versioning.md](versioning.md).
   - The root package at `<module-root>/` holds only `version.go`. Its package name is the module path's last element without separators, so it usually equals `<name-without-separator>`.
   - `commands/version.go` and a std `main.go` import it as `root "{{MODULE}}"` to keep it apart from the service package.
-  - A library-only project has no separate service directory, so `version.go` joins its existing root package.
+  - A library-only project has no separate service directory, so `version.go` joins the root package beside `go.mod`, or starts it there (see [versioning.md › Module-root `version.go`](versioning.md#module-root-versiongo)).
 
 ## Multi-module layout
 
@@ -95,7 +95,7 @@ The default split separates the library from the CLI:
 ```
 <repo-root>/
 ├── go.work                              # committed; lists every module
-├── justfile                             # release tasks for every module
+├── justfile                             # release tasks: every module in dependency order
 ├── <name>lib/                           # module <base>/<name>lib
 │   ├── go.mod
 │   ├── <name>lib.go                     # package <name>lib: the service package
@@ -103,6 +103,7 @@ The default split separates the library from the CLI:
 │   ├── config.go                        # Config, PartialConfig, LoadConfig
 │   ├── internal/
 │   │   └── scaffolding/
+│   │       ├── README.md                # copied on every run
 │   │       ├── libver/                  # the library module's own version
 │   │       └── userdir/                 # when the service resolves per-user dirs
 │   ├── pkg/
@@ -120,6 +121,7 @@ The default split separates the library from the CLI:
     └── internal/
         ├── templateutil/
         └── scaffolding/
+            ├── README.md                # copied on every run
             ├── cmdsignals/
             ├── cobralogger/
             ├── libver/                  # the CLI module's own version

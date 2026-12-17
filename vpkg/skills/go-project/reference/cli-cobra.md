@@ -136,6 +136,7 @@ The rules are grouped by what they govern: error handling, positional args, comm
   They never own a `PersistentPreRun`: it would replace the root hook that builds the logger.
 
   When a persistent flag must reach a child's run function, declare the flag's `var` in the parent wrapper and pass its address as an extra parameter to the child wrapper (`{{child}}Cmd(cmd, &flagShared)`).
+  The persistent `--config` of the root follows this rule: a leaf that loads config takes `flagConfig *string` after the parent and is wired as `{{subCamel}}Cmd(cmd, &flagConfig)` in `zzRootCmd()`, like `configCmd(cmd, &flagConfig)`.
 
 - **Parent→child flag threading is an unexported internal detail.** The flag `var`s, the child wrappers, and any bundling struct all stay unexported inside the `commands` package, so the threading shape is free to change as the shared-flag count changes — switching forms is a local refactor, never an API change. Pick by size:
 
