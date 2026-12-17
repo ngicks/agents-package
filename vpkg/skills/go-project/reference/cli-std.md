@@ -40,7 +40,7 @@ The default Layout for `std` is single-module (see [layout.md](layout.md#single-
 - **`run` takes values.** `main` dereferences the flags and passes them to `run(ctx, ...)` as parameters.
   `run` never reads the flag variables, so tests call it directly.
 - **Signals.** `signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)` is enough.
-  Use `internal/scaffolding/cmdsignals` only when the tool must divert signals to a child process (see [workflows.md › Helper catalog](workflows.md#helper-catalog)).
+  Use `internal/zzscaffolding/cmdsignals` only when the tool must divert signals to a child process (see [workflows.md › Helper catalog](workflows.md#helper-catalog)).
 
 ## `cmd/{{NAME}}/main.go` template
 

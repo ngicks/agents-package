@@ -51,8 +51,8 @@ A project-owned factory file holds the default format and level, so re-copying a
 Two verbatim helpers implement the flags, the env vars, and the handler.
 Each is self-contained and copied by `copy_helper.sh` (see [workflows.md › Helper catalog](workflows.md#helper-catalog)).
 
-- `internal/scaffolding/cobralogger` registers persistent pflag flags on a `*cobra.Command`. It imports cobra, so only a cobra module gets it.
-- `internal/scaffolding/stdlogger` registers flags on a `*flag.FlagSet`. It imports only the standard library.
+- `internal/zzscaffolding/cobralogger` registers persistent pflag flags on a `*cobra.Command`. It imports cobra, so only a cobra module gets it.
+- `internal/zzscaffolding/stdlogger` registers flags on a `*flag.FlagSet`. It imports only the standard library.
 
 Both expose the same API apart from the flag set type:
 
@@ -83,7 +83,7 @@ import (
 	"github.com/ngicks/go-common/contextkey"
 	"github.com/spf13/cobra"
 
-	"{{MODULE}}/internal/scaffolding/cobralogger"
+	"{{MODULE}}/internal/zzscaffolding/cobralogger"
 )
 
 const (
@@ -133,7 +133,7 @@ import (
 
 	"github.com/ngicks/go-common/contextkey"
 
-	"{{MODULE}}/internal/scaffolding/stdlogger"
+	"{{MODULE}}/internal/zzscaffolding/stdlogger"
 )
 
 const (

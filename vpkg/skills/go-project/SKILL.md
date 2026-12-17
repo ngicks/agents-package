@@ -27,9 +27,9 @@ Read only the reference files the task needs.
 - [reference/configuration.md](reference/configuration.md): the configuration model (layers, `PartialConfig.Apply`, file format, path resolution, flag overlay) and configuration anti-patterns.
 - [reference/config-rendering.md](reference/config-rendering.md): config rendering. The `RenderConfig` source in `<name-without-separator>/cli/config.go` and the shared `internal/templateutil` func map.
 - [reference/config-source.md](reference/config-source.md): the `<name-without-separator>/config.go` source template.
-- [reference/user-dirs.md](reference/user-dirs.md): per-user cache / data / state / runtime directories and the `internal/scaffolding/userdir` helper.
+- [reference/user-dirs.md](reference/user-dirs.md): per-user cache / data / state / runtime directories and the `internal/zzscaffolding/userdir` helper.
   Read it before writing any per-user file that is not the config file.
-- [reference/versioning.md](reference/versioning.md): `internal/scaffolding/libver`, the module-root `version.go`, `internal/scaffolding/versioninfo`, text / JSON version output, the `kama bump-libver` release flow with its `just` tasks, and per-module tags.
+- [reference/versioning.md](reference/versioning.md): `internal/zzscaffolding/libver`, the module-root `version.go`, `internal/zzscaffolding/versioninfo`, text / JSON version output, the `kama bump-libver` release flow with its `just` tasks, and per-module tags.
 
 ## Pre-flight checks
 
@@ -60,7 +60,7 @@ Run these before any edit, in order.
      This skill has no rules for it.
 5. **Cobra layout classification** (cobra only).
    Paths are relative to the CLI module root.
-   - **Canonical**: `cmd/<name>/main.go`, `cmd/<name>/commands/`, and `internal/scaffolding/cmdsignals/` exist → proceed.
+   - **Canonical**: `cmd/<name>/main.go`, `cmd/<name>/commands/`, and `internal/zzscaffolding/cmdsignals/` exist → proceed.
    - **Close variant**: helpers sit elsewhere, the service package sits at legacy `pkg/<name-without-separator>/`, or groups nest as subdirectories of `commands/` → proceed, mirror the existing structure, and never force-migrate.
      See [cli-cobra.md › Layout classification](reference/cli-cobra.md#layout-classification).
    - **Non-canonical**: `cmd/root.go` at the module root, `cobra-cli` defaults, and similar → **stop and ask**.
@@ -75,7 +75,7 @@ The Layout decides how many Go modules the repository holds.
 - **Multi-module mono-repo**: one repository with several Go modules.
   The default split is a `<name>lib/` module (service package, config, `pkg/`, optional `api/`) and a `<name>cli/` module (`cmd/`, the `cli/` presentation package).
   A committed `go.work` ties the modules together during development.
-  Each module carries its own `internal/`, its own `internal/scaffolding/libver`, and its own prefixed release tags.
+  Each module carries its own `internal/`, its own `internal/zzscaffolding/libver`, and its own prefixed release tags.
 
 Defaults in scaffold mode:
 

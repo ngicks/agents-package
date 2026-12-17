@@ -1,6 +1,6 @@
 // Package libver pins the module-wide, release-controlled version string.
 //
-// The file lives at the fixed path internal/scaffolding/libver/libver.go
+// The file lives at the fixed path internal/zzscaffolding/libver/libver.go
 // so a reader always knows where the version is; the package declares
 // Version and nothing else. Code outside the module root package reads the
 // version through that package's Version function.

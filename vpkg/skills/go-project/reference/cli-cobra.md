@@ -22,7 +22,7 @@ Every path in this file is relative to the module that holds `cmd/` (the CLI mod
 
 Edit mode classifies the cobra project before any change:
 
-- **Canonical**: `cmd/<name>/main.go`, `cmd/<name>/commands/`, and `internal/scaffolding/cmdsignals/` exist → proceed.
+- **Canonical**: `cmd/<name>/main.go`, `cmd/<name>/commands/`, and `internal/zzscaffolding/cmdsignals/` exist → proceed.
 - **Close variant** → proceed, mirror the existing structure, and do not force-migrate existing files. Close variants include:
   - helper packages under an older `cmd/internal/` tree or directly under `internal/`, or `cmdsignals` not yet present;
   - the service package at the legacy `pkg/<name-without-separator>/` instead of the top level;
@@ -49,9 +49,9 @@ cmd/
 
 The cobra interface makes these pieces mandatory:
 
-- `internal/scaffolding/cmdsignals/` (full package; `main.go` calls `NotifyContext`).
-- `internal/scaffolding/libver/`, `internal/scaffolding/versioninfo/`, the module-root `version.go`, the `justfile` release tasks, and `commands/version.go` (see [versioning.md](versioning.md)).
-- `internal/scaffolding/cobralogger/` and `commands/zz_logger.go`. Logging is mandatory; see [logging.md](logging.md).
+- `internal/zzscaffolding/cmdsignals/` (full package; `main.go` calls `NotifyContext`).
+- `internal/zzscaffolding/libver/`, `internal/zzscaffolding/versioninfo/`, the module-root `version.go`, the `justfile` release tasks, and `commands/version.go` (see [versioning.md](versioning.md)).
+- `internal/zzscaffolding/cobralogger/` and `commands/zz_logger.go`. Logging is mandatory; see [logging.md](logging.md).
 - `<name-without-separator>/config.go`, `<name-without-separator>/cli/config.go`, `internal/templateutil/`, and `commands/config.go`.
 
 Why this shape:
@@ -242,9 +242,9 @@ Version output anti-patterns live in [versioning.md › Cobra version output](ve
 - **Flattening a subdirectory-nested command tree — or splitting a flat one into directories — during any edit or re-scaffold.** Directory nesting under `commands/` is an allowed structure preference that must survive; migrate between the two shapes only on explicit user request.
 
   See [Subdirectory-nested subcommands](cobra-naming.md#subdirectory-nested-subcommands-allowed-variant).
-- **Helper packages under `cmd/<name>/commands/`.** Every copied helper — `cmdsignals`, `cobralogger`, `libver`, `versioninfo` — lives under the module-root `internal/scaffolding/`.
+- **Helper packages under `cmd/<name>/commands/`.** Every copied helper — `cmdsignals`, `cobralogger`, `libver`, `versioninfo` — lives under the module-root `internal/zzscaffolding/`.
 - **Importing `{{MODULE}}/commands`** anywhere. The only correct import is `{{MODULE}}/cmd/<name>/commands`.
-- **Re-implementing logger helper code under `commands/`.** The logger config struct, the flag values, the env reader, and `BuildLogger` live in `<module-root>/internal/scaffolding/cobralogger`.
+- **Re-implementing logger helper code under `commands/`.** The logger config struct, the flag values, the env reader, and `BuildLogger` live in `<module-root>/internal/zzscaffolding/cobralogger`.
 
   `commands/zz_logger.go` holds only the project's defaults and the factory functions.
   Do not relocate the helper under `cmd/`: `<name-without-separator>` imports its `Level` constants.

@@ -1,4 +1,4 @@
-# internal/scaffolding
+# internal/zzscaffolding
 
 The go-project skill copies the packages in this directory with its helper script `copy_helper.sh`.
 Re-running the script overwrites them, so project changes do not belong here.

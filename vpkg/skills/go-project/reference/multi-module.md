@@ -59,7 +59,7 @@ Run `copy_helper.sh` once per module, passing that module's root:
   `LevelTrace = slog.Level(-8)` and `LevelFatal = slog.Level(12)`.
   The logger helper in the CLI module uses the same numeric values.
 
-Each module owns its `internal/scaffolding/libver/libver.go`, its root `version.go`, and its own version.
+Each module owns its `internal/zzscaffolding/libver/libver.go`, its root `version.go`, and its own version.
 See [versioning.md › Multi-module versions](versioning.md#multi-module-versions).
 
 ## `go.work` and dependency resolution

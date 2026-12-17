@@ -302,4 +302,4 @@ No "is this zero-meaningful?" decision is needed.
 
 - **Writing app files into a `~/.<name>/` home-dir dotdir, or hand-building any other XDG path (`$HOME/.cache/...`, `$HOME/.local/share/...`).** The home directory takes no per-app subdirectory at all — `~/.<name>` is the legacy layout the XDG spec replaces.
 
-  Resolve cache via `os.UserCacheDir()`, and data / state / runtime via the `internal/scaffolding/userdir` helper, appending `/<name>` in the app-specific layer — see [user-dirs.md](user-dirs.md).
+  Resolve cache via `os.UserCacheDir()`, and data / state / runtime via the `internal/zzscaffolding/userdir` helper, appending `/<name>` in the app-specific layer — see [user-dirs.md](user-dirs.md).

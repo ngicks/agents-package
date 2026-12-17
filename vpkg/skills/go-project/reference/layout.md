@@ -37,7 +37,7 @@ The other references write paths in single-module form (`internal/...`, `cmd/<na
 │   ├── commwrap/                        # only when the project runs external commands
 │   │   └── <command-name>cli/           # one package per wrapped command (skopeo → skopeocli/)
 │   ├── templateutil/                    # with the config subcommand / config rendering
-│   └── scaffolding/                     # copied helpers only; copy_helper.sh overwrites them
+│   └── zzscaffolding/                   # copied helpers only; copy_helper.sh overwrites them
 │       ├── README.md                    # copied on every run
 │       ├── cmdsignals/                  # cobra: always; std: optional
 │       ├── cobralogger/                 # cobra only (imports cobra)
@@ -66,12 +66,12 @@ Why this shape:
 - `cmd/<name>/` lets a second binary arrive as `cmd/<other>/` with no churn.
 - `internal/` holds every internal helper package in one module-root tree.
   Both `./cmd` and `./<name-without-separator>` can import it, and Go's `internal/` rule blocks other modules.
-- `internal/scaffolding/` holds only the helpers that `copy_helper.sh` copies. Project code never goes there.
+- `internal/zzscaffolding/` holds only the helpers that `copy_helper.sh` copies. Project code never goes there.
   A re-run of the script overwrites the copied files there and leaves project packages untouched.
   It keeps an existing `libver/libver.go` and `cmdsignals/signals.go`, because those two hold project values.
 - The logger helper is shared code: `<name-without-separator>` imports its level constants (`LevelTrace`, `LevelFatal`).
-  A cobra project imports them from `internal/scaffolding/cobralogger`, and a std project from `internal/scaffolding/stdlogger`.
-  That cross-package use is why the logger helper is a library under `internal/scaffolding/`. See [logging.md](logging.md).
+  A cobra project imports them from `internal/zzscaffolding/cobralogger`, and a std project from `internal/zzscaffolding/stdlogger`.
+  That cross-package use is why the logger helper is a library under `internal/zzscaffolding/`. See [logging.md](logging.md).
 - `<name-without-separator>/` holds the actual service as a top-level package at the module root.
   `./cmd` is wiring: flags, positional args, and logger-only env vars feed a service built from `<name-without-separator>`.
   - The top level is reserved for **main** functionality. See [Main vs utility entry points](#main-vs-utility-entry-points).
@@ -82,7 +82,7 @@ Why this shape:
   - `<pkgname>` follows the same no-separator rule as `<name-without-separator>`.
 - `api/` holds the public RPC API schema and its generated code. See [Public RPC API](#public-rpc-api-api).
 - `<name-without-separator>/cli/` holds CLI-presentation code. Run functions call into it and return its error.
-- The version splits across `internal/scaffolding/libver` (the constant), the root package `version.go` (the public version API), and `internal/scaffolding/versioninfo` (build info and rendering). See [versioning.md](versioning.md).
+- The version splits across `internal/zzscaffolding/libver` (the constant), the root package `version.go` (the public version API), and `internal/zzscaffolding/versioninfo` (build info and rendering). See [versioning.md](versioning.md).
   - The root package at `<module-root>/` holds only `version.go`. Its package name is the module path's last element without separators, so it usually equals `<name-without-separator>`.
   - `commands/version.go` and a std `main.go` import it as `root "{{MODULE}}"` to keep it apart from the service package.
   - A library-only project has no separate service directory, so `version.go` joins the root package beside `go.mod`, or starts it there (see [versioning.md › Module-root `version.go`](versioning.md#module-root-versiongo)).
@@ -102,7 +102,7 @@ The default split separates the library from the CLI:
 │   ├── version.go                       # Version()
 │   ├── config.go                        # Config, PartialConfig, LoadConfig
 │   ├── internal/
-│   │   └── scaffolding/
+│   │   └── zzscaffolding/
 │   │       ├── README.md                # copied on every run
 │   │       ├── libver/                  # the library module's own version
 │   │       └── userdir/                 # when the service resolves per-user dirs
@@ -120,7 +120,7 @@ The default split separates the library from the CLI:
     │   └── config.go
     └── internal/
         ├── templateutil/
-        └── scaffolding/
+        └── zzscaffolding/
             ├── README.md                # copied on every run
             ├── cmdsignals/
             ├── cobralogger/
@@ -284,8 +284,8 @@ Configuration-model anti-patterns live in [configuration.md › Anti-patterns](c
 ### Layout & file placement
 
 - **`main.go` at the module root.** The entrypoint lives at `cmd/<name>/main.go`, so a second binary needs no import-path churn.
-- **Helper packages under `cmd/<name>/` or a separate `cmd/internal/` tree.** Every internal helper lives under the module-root `internal/`, and every copied helper under `internal/scaffolding/`.
-- **Project code under `internal/scaffolding/`.** The directory holds only what `copy_helper.sh` copies, and a re-run overwrites it. Project packages go elsewhere under `internal/`.
+- **Helper packages under `cmd/<name>/` or a separate `cmd/internal/` tree.** Every internal helper lives under the module-root `internal/`, and every copied helper under `internal/zzscaffolding/`.
+- **Project code under `internal/zzscaffolding/`.** The directory holds only what `copy_helper.sh` copies, and a re-run overwrites it. Project packages go elsewhere under `internal/`.
 - **Vendoring release code into the project.** The release flow is the external `kama bump-libver`, run through the `justfile` tasks (see [versioning.md › `just` tasks](versioning.md#just-tasks)).
   Do not add release code, release shell scripts, or a Makefile to the project.
 - **Vendoring a stdio-pipe helper into the project (e.g. a legacy `internal/stdiopipe/`).** Cancellable `os.Stdin` / `os.Stdout` / `os.Stderr` comes from the external `github.com/ngicks/go-common/iopipe` package — see [workflows.md › Cancellable stdio](workflows.md#cancellable-stdio-external--nothing-copied). Add the dependency only when concrete code needs it. (A project scaffolded by an older skill revision may still carry `internal/stdiopipe/` — leave it; migrate only on explicit user request.)

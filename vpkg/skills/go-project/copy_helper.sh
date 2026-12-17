@@ -3,11 +3,11 @@
 set -e
 
 # Verbatim helper packages, by name. Each lives at
-# helpers/internal/scaffolding/<name>/ and is mirrored under <module-root>,
-# so helpers/internal/scaffolding/cobralogger/ lands at
-# <module-root>/internal/scaffolding/cobralogger/. Every *.go file in the
+# helpers/internal/zzscaffolding/<name>/ and is mirrored under <module-root>,
+# so helpers/internal/zzscaffolding/cobralogger/ lands at
+# <module-root>/internal/zzscaffolding/cobralogger/. Every *.go file in the
 # package (source and _test.go alike) is copied. The README of
-# internal/scaffolding/ is copied on every run, whatever the selection.
+# internal/zzscaffolding/ is copied on every run, whatever the selection.
 #
 # The default set fits a single-module cobra project. --only exists because
 # cobralogger imports github.com/spf13/cobra: a std-interface module or the
@@ -29,12 +29,12 @@ usage() {
   echo "  $0 <module-root> [--only <pkg>[,<pkg>...]] [--cmdsignals-full]"
   echo ""
   echo "Copies the verbatim helper packages (source and tests) and a README"
-  echo "into <module-root>/internal/scaffolding/, mirroring each package's path."
+  echo "into <module-root>/internal/zzscaffolding/, mirroring each package's path."
   echo "<module-root> is the directory holding the target go.mod. In a"
   echo "multi-module repository, run the script once per module that needs"
   echo "helpers: Go's internal/ rule stops at module boundaries."
   echo ""
-  echo "Default selection (no --only), under internal/scaffolding/:"
+  echo "Default selection (no --only), under internal/zzscaffolding/:"
   echo ""
   echo "  libver/                  source of the module version"
   echo "  cobralogger/             --log-format / --log-level (imports cobra)"
@@ -69,7 +69,7 @@ copy_file() {
   local rel="$2"
   local owned
   for owned in "${PROJECT_OWNED[@]}"; do
-    if [[ "$rel" == "internal/scaffolding/$owned" && -e "$DEST/$rel" ]]; then
+    if [[ "$rel" == "internal/zzscaffolding/$owned" && -e "$DEST/$rel" ]]; then
       echo "  $rel (kept: project-owned)"
       return 0
     fi
@@ -79,7 +79,7 @@ copy_file() {
 }
 
 copy_dir() {
-  local rel="internal/scaffolding/$1"
+  local rel="internal/zzscaffolding/$1"
   local src_dir="$HELPERS_DIR/$rel"
   local dst_dir="$DEST/$rel"
 
@@ -97,7 +97,7 @@ copy_dir() {
 }
 
 copy_cmdsignals_signals_only() {
-  local rel="internal/scaffolding/cmdsignals"
+  local rel="internal/zzscaffolding/cmdsignals"
   local src="$HELPERS_DIR/$rel/signals.go"
   local dst_dir="$DEST/$rel"
 
@@ -111,9 +111,9 @@ copy_cmdsignals_signals_only() {
 }
 
 copy_readme() {
-  local rel="internal/scaffolding/README.md"
+  local rel="internal/zzscaffolding/README.md"
 
-  mkdir -p "$DEST/internal/scaffolding"
+  mkdir -p "$DEST/internal/zzscaffolding"
   cp "$HELPERS_DIR/$rel" "$DEST/$rel"
   echo "  $rel"
 }

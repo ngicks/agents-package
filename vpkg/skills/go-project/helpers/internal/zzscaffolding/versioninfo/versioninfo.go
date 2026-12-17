@@ -3,7 +3,7 @@
 // renders it as text or JSON.
 //
 // The project's version constant lives in
-// internal/scaffolding/libver/libver.go. The module root package passes it
+// internal/zzscaffolding/libver/libver.go. The module root package passes it
 // to ReadVersionInfo.
 package versioninfo
 

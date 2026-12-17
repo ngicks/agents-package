@@ -41,7 +41,7 @@ import (
 	"sync"
 
 	"{{MODULE}}/cmd/{{NAME}}/commands"
-	"{{MODULE}}/internal/scaffolding/cmdsignals"
+	"{{MODULE}}/internal/zzscaffolding/cmdsignals"
 )
 
 func main() {
@@ -95,8 +95,8 @@ import (
 	"github.com/ngicks/go-common/contextkey"
 	"github.com/spf13/cobra"
 
-	"{{MODULE}}/internal/scaffolding/cmdsignals"
-	"{{MODULE}}/internal/scaffolding/cobralogger"
+	"{{MODULE}}/internal/zzscaffolding/cmdsignals"
+	"{{MODULE}}/internal/zzscaffolding/cobralogger"
 )
 
 func Execute(ctx context.Context) error {
@@ -302,7 +302,7 @@ A group may alternatively live as a `commands/<parent>/` subdirectory (its own p
 The `version` subcommand is mandatory.
 `zzRootCmd()` wires it unconditionally, and the root's `--version` / `--version-json` flags dispatch to the same `runVersion`.
 `mytool --version` equals `mytool version`, and `mytool --version-json` equals `mytool version --json`.
-The version source (`internal/scaffolding/libver`, the root `version.go`, `internal/scaffolding/versioninfo`) is described in [versioning.md](versioning.md).
+The version source (`internal/zzscaffolding/libver`, the root `version.go`, `internal/zzscaffolding/versioninfo`) is described in [versioning.md](versioning.md).
 
 ```go
 package commands
@@ -345,7 +345,7 @@ Differences from a regular flat-leaf:
 - File name (`version.go`) collides with the canonical `<sub>.go` mapping intentionally — `version` IS the canonical subcommand for that file.
 - Wired by `zzRootCmd()` unconditionally; do **not** add a TODO around the `versionCmd(cmd)` call.
 - Imports the module root package under the alias `root` for `ReadVersionDetail()`.
-  It imports neither `internal/scaffolding/libver`, `internal/scaffolding/versioninfo`, nor the service package.
+  It imports neither `internal/zzscaffolding/libver`, `internal/zzscaffolding/versioninfo`, nor the service package.
   The rendering lives in `versioninfo.Info`'s `WriteText` / `WriteJSON`, so `runVersion` only picks one.
 - Multi-module: `{{MODULE}}` is the CLI module `<base>/<name>cli`, so the command prints the CLI module's version.
 - `version` and `config` together cover the always-present subcommands; [`config.go`](#cmdnamecommandsconfiggo) is the one `commands/` file that imports `{{NAME}}` directly.
@@ -468,7 +468,7 @@ go {{GO_VERSION}} // the installed toolchain's 1.N with patch 0, e.g. 1.27.0
 
 require (
 	github.com/caarlos0/env/v11 v0.0.0              // env parsing; `go get github.com/caarlos0/env/v11@latest` — confirm /v11 is still the current major
-	github.com/ngicks/go-common/atomicsignal v0.0.0 // used by internal/scaffolding/cmdsignals; resolved by `go get @latest`
+	github.com/ngicks/go-common/atomicsignal v0.0.0 // used by internal/zzscaffolding/cmdsignals; resolved by `go get @latest`
 	github.com/ngicks/go-common/contextkey v0.0.0   // resolved by `go get @latest`
 	github.com/spf13/cobra v0.0.0                   // resolved by `go get @latest`
 	// YAML-only or both-format projects only — omit for JSON-only:

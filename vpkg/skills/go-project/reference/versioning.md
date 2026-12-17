@@ -1,7 +1,7 @@
 # Versioning & release
 
-Each Go module pins its version in `internal/scaffolding/libver/libver.go` as `const Version`.
-The module root package exposes it through `version.go`, and the binary prints it through `internal/scaffolding/versioninfo`.
+Each Go module pins its version in `internal/zzscaffolding/libver/libver.go` as `const Version`.
+The module root package exposes it through `version.go`, and the binary prints it through `internal/zzscaffolding/versioninfo`.
 `kama bump-libver`, run through three `just` tasks, rewrites the constant, commits, tags, and pushes.
 
 Read this when cutting a release, wiring version output, or touching `const Version`.
@@ -12,9 +12,9 @@ Std interface and library-only projects: they are optional and come together wit
 ## Contents
 
 - [Overview](#overview)
-- [`internal/scaffolding/libver`](#internalscaffoldinglibver)
+- [`internal/zzscaffolding/libver`](#internalzzscaffoldinglibver)
 - [Module-root `version.go`](#module-root-versiongo)
-- [`internal/scaffolding/versioninfo`](#internalscaffoldingversioninfo)
+- [`internal/zzscaffolding/versioninfo`](#internalzzscaffoldingversioninfo)
 - [Version output](#version-output)
 - [`kama bump-libver`](#kama-bump-libver)
 - [`just` tasks](#just-tasks)
@@ -28,9 +28,9 @@ Std interface and library-only projects: they are optional and come together wit
 
 ## Overview
 
-A module with `internal/scaffolding/libver` carries these pieces:
+A module with `internal/zzscaffolding/libver` carries these pieces:
 
-- `internal/scaffolding/libver/libver.go`: the `const Version` source of truth. Copied verbatim.
+- `internal/zzscaffolding/libver/libver.go`: the `const Version` source of truth. Copied verbatim.
 - `<module-root>/version.go`: the root package's public version API. Written from a template.
   - Every such module exposes `Version()`.
   - A module with a binary also exposes `VersionDetail` and `ReadVersionDetail()`.
@@ -39,20 +39,20 @@ A module with `internal/scaffolding/libver` carries these pieces:
 
 A module with a binary adds two more:
 
-- `internal/scaffolding/versioninfo`: the build-info data model and its text / JSON rendering. Copied verbatim.
+- `internal/zzscaffolding/versioninfo`: the build-info data model and its text / JSON rendering. Copied verbatim.
 - Version output: `--version`, `--version-json`, and `version [--json]` under cobra; `-version` and `-version-json` under std.
 
-A module without `internal/scaffolding/libver` has none of them.
+A module without `internal/zzscaffolding/libver` has none of them.
 
-## `internal/scaffolding/libver`
+## `internal/zzscaffolding/libver`
 
-`internal/scaffolding/libver/libver.go` declares `const Version` and nothing else.
-The path and the package name are fixed, so the file is copied verbatim from `${SKILL-DIR}/helpers/internal/scaffolding/libver/libver.go`:
+`internal/zzscaffolding/libver/libver.go` declares `const Version` and nothing else.
+The path and the package name are fixed, so the file is copied verbatim from `${SKILL-DIR}/helpers/internal/zzscaffolding/libver/libver.go`:
 
 ```go
 // Package libver pins the module-wide, release-controlled version string.
 //
-// The file lives at the fixed path internal/scaffolding/libver/libver.go
+// The file lives at the fixed path internal/zzscaffolding/libver/libver.go
 // so a reader always knows where the version is; the package declares
 // Version and nothing else. Code outside the module root package reads the
 // version through that package's Version function.
@@ -84,8 +84,8 @@ The contract with `kama bump-libver`:
   The release tool rewrites the source and commits it, so a build-time `-ldflags=-X` override is redundant and does not work on a `const`.
   Tests do not swap the value.
 - `libver.go` has no imports and no other symbols.
-  Build info and rendering live in `internal/scaffolding/versioninfo`.
-- Only the module root `version.go` imports `internal/scaffolding/libver`.
+  Build info and rendering live in `internal/zzscaffolding/versioninfo`.
+- Only the module root `version.go` imports `internal/zzscaffolding/libver`.
   Every other package reads the version through the root package.
 
 The first version:
@@ -97,11 +97,11 @@ The first version:
 
 ## Module-root `version.go`
 
-Every module with `internal/scaffolding/libver` has a `version.go` in its root package.
-It is the module's public version API, and the only importer of `internal/scaffolding/libver`.
+Every module with `internal/zzscaffolding/libver` has a `version.go` in its root package.
+It is the module's public version API, and the only importer of `internal/zzscaffolding/libver`.
 
 - A library module exposes only `Version()`.
-- A module with a binary carries `internal/scaffolding/versioninfo` and also exposes `VersionDetail` and `ReadVersionDetail()`.
+- A module with a binary carries `internal/zzscaffolding/versioninfo` and also exposes `VersionDetail` and `ReadVersionDetail()`.
   The type and the function cannot share a name. The function therefore carries the `Read` prefix.
 
 Template for a module with a binary:
@@ -111,8 +111,8 @@ Template for a module with a binary:
 package {{ROOT_PACKAGE}}
 
 import (
-	"{{MODULE}}/internal/scaffolding/libver"
-	"{{MODULE}}/internal/scaffolding/versioninfo"
+	"{{MODULE}}/internal/zzscaffolding/libver"
+	"{{MODULE}}/internal/zzscaffolding/versioninfo"
 )
 
 // Version returns the version of the module, such as v0.1.0 or
@@ -149,13 +149,13 @@ Import rule:
 
 - `commands/version.go` (cobra) and `main.go` (std) import their own module's root package under the alias `root`: `root "{{MODULE}}"`.
   In a single-module layout the service package shares the package name. The alias keeps `root.ReadVersionDetail()` apart from it.
-- They read the version through `root`. They do not import `internal/scaffolding/libver` or `internal/scaffolding/versioninfo`.
+- They read the version through `root`. They do not import `internal/zzscaffolding/libver` or `internal/zzscaffolding/versioninfo`.
 - Code that imports `<name>lib` as the service package keeps the plain `<name>lib` name.
 
-## `internal/scaffolding/versioninfo`
+## `internal/zzscaffolding/versioninfo`
 
-`internal/scaffolding/versioninfo` owns the version data model and its rendering.
-It is copied verbatim from `${SKILL-DIR}/helpers/internal/scaffolding/versioninfo/` (source and test) into every module with a binary.
+`internal/zzscaffolding/versioninfo` owns the version data model and its rendering.
+It is copied verbatim from `${SKILL-DIR}/helpers/internal/zzscaffolding/versioninfo/` (source and test) into every module with a binary.
 
 - `type Info` holds `Version`, `Commit`, `CommitTime`, `Modified`, `GoVersion`, and `BuildFlags`.
   - The JSON keys are stable: `version`, `commit`, `commit_time`, `modified`, `go_version`, `build_flags`.
@@ -419,7 +419,7 @@ Before releasing each module after the first, `_tag-all` pins it:
 
 In a multi-module repository every module carries its own version and its own tags.
 
-- Each module carries its own `internal/scaffolding/libver/libver.go` with its own `const Version` and directive.
+- Each module carries its own `internal/zzscaffolding/libver/libver.go` with its own `const Version` and directive.
   Copy it with `copy_helper.sh <module-root>` (or `--only libver,...`) once per module.
 - Each module has its own root `version.go`: `<name>lib/version.go` exposes `Version()`; `<name>cli/version.go` also exposes `VersionDetail` and `ReadVersionDetail()`.
 - The CLI's version output reports the CLI module's own version.
@@ -436,25 +436,22 @@ A module below the repository root tags with its directory as the prefix: `<name
 - The positional argument of `kama bump-libver` names the directory: `just bump-libver --release <name>lib` tags `<name>lib/v0.2.0`.
 - The tag and the commit messages carry the prefix.
 - `const Version` holds the bare version (`v0.2.0`). The package does not know its directory.
-- `kama bump-libver` searches the packages of that module for the directive, so the module keeps its own `internal/scaffolding/libver/libver.go`.
+- `kama bump-libver` searches the packages of that module for the directive, so the module keeps its own `internal/zzscaffolding/libver/libver.go`.
 
 ## Anti-patterns
 
 - **Hand-editing `const Version = "..."` outside a release.** Use the `just bump-*` tasks. Manual edits drift from the tag and commit pair the tool produces.
 - **Renaming `Version`, switching it to `var`, or dropping the `//kama:textmod libver, format="ver"` directive.** `kama bump-libver` finds the version by the directive above a single `const Version = "..."`.
+- **Adding anything beyond `const Version` to `internal/zzscaffolding/libver/libver.go`.** The package pins one constant at one fixed path, with no imports and no other symbols.
 
-  A `var` buys nothing: `-ldflags=-X` is redundant under the rewrite-and-commit flow, and tests do not need to swap the value.
-
-- **Adding anything beyond `const Version` to `internal/scaffolding/libver/libver.go`.** The package pins one constant at one fixed path, with no imports and no other symbols.
-
-  Build info and rendering live in `internal/scaffolding/versioninfo`. The public API lives in the root `version.go`.
-- **Importing `internal/scaffolding/libver` or `internal/scaffolding/versioninfo` outside the root `version.go`.** Every other package reads the version through `root.Version()` or `root.ReadVersionDetail()`.
+  Build info and rendering live in `internal/zzscaffolding/versioninfo`. The public API lives in the root `version.go`.
+- **Importing `internal/zzscaffolding/libver` or `internal/zzscaffolding/versioninfo` outside the root `version.go`.** Every other package reads the version through `root.Version()` or `root.ReadVersionDetail()`.
 - **Putting the version API in the service package of a single-module project.** It goes in the module-root `version.go`, which never imports the service package.
 - **Importing the module root package without the `root` alias in `commands/version.go` or a std `main.go`.** The alias keeps it apart from the service package of the same name.
 - **Releasing the modules of a multi-module repository one by one with `just bump-libver`.** The hand-run chain skips or misorders the pin step. Use the [multi-module block](#multi-module-block); `bump-libver` serves recovery and one-off bumps.
 - **Editing `modules` out of dependency order.** A module pins only the modules listed before it.
 - **Pinning kama in more than one place.** The `kama` variable of the `justfile` holds the only pin.
-- **Sharing one `libver` across modules.** Each module has its own `internal/scaffolding/libver/libver.go`, its own root `version.go`, and its own tags.
+- **Sharing one `libver` across modules.** Each module has its own `internal/zzscaffolding/libver/libver.go`, its own root `version.go`, and its own tags.
 
 ### Cobra version output
 
@@ -462,8 +459,7 @@ A module below the repository root tags with its directory as the prefix: `<name
 
   The root `--version` and `--version-json` flags dispatch into `runVersion` from the root `RunE` closure. They are not copies.
 
-- **Formatting version fields in `commands/`.** `runVersion` calls `WriteText` or `WriteJSON` on `root.ReadVersionDetail()`; the format belongs to `internal/scaffolding/versioninfo`.
-- **Importing `internal/scaffolding/libver` or `internal/scaffolding/versioninfo` from `commands/`.** Read the version through the module root package, imported as `root "{{MODULE}}"`.
+- **Formatting version fields in `commands/`.** `runVersion` calls `WriteText` or `WriteJSON` on `root.ReadVersionDetail()`; the format belongs to `internal/zzscaffolding/versioninfo`.
 - **Making `--version` or `--version-json` persistent.** Both are local flags on the root command.
 
   `mytool serve --version` is intentionally an unknown-flag error; only `mytool --version`, `mytool --version-json`, and `mytool version [--json]` print the version.
