@@ -51,7 +51,7 @@ A library-only project has no binary, so it has no `cmd/` and no CLI interface.
    Placement of further packages follows [layout.md › Single-module layout](layout.md#single-module-layout): reusable code not specific to the library goes to `pkg/<pkgname>/`, and unimportable helpers go to `internal/`.
 3. Add optional pieces only when the user asked for them: a version, `config.go`, per-user dirs.
    Copy helpers with `"${SKILL-DIR}/copy_helper.sh" <root> --only <pkgs>`.
-   A version means `--only libver`, a `version.go` with `Version()` in the existing root package, and the `justfile` ([versioning.md](versioning.md#module-root-versiongo)).
+   A version means `--only libver`, a `version.go` with `Version()` in the existing root package, the `justfile`, and the `ver.json` line in `.gitignore` ([versioning.md](versioning.md#module-root-versiongo)).
    Never run the script without `--only` here: the default set includes `cobralogger`, which imports cobra.
 4. `go mod tidy` when dependencies were added.
 5. Run the post-edit validation chain ([SKILL.md › Post-edit validation](../SKILL.md#post-edit-validation)).
@@ -97,6 +97,7 @@ Generation steps (relative to the module root):
 
    - `<root>/version.go`, the root package with `Version()`, `VersionDetail`, and `ReadVersionDetail()` ([template](versioning.md#module-root-versiongo)).
    - `<root>/justfile` with the release tasks ([versioning.md › `just` tasks](versioning.md#just-tasks)). Add the recipes when a `justfile` already exists.
+   - `<root>/.gitignore` with the line `ver.json` ([versioning.md › `ver.json`](versioning.md#verjson)). Add the line when the file already exists.
    - `cmd/<name>/commands/version.go` ([template](cobra-command-templates.md#cmdnamecommandsversiongo)).
 7. Write the `config` subcommand — three files:
 
@@ -155,6 +156,7 @@ Workspace and resolution:
 
 11. At the repository root: `go work init ./<name>lib ./<name>cli`, then `go work edit -go=<go version of the modules>`.
     Write `<repo>/justfile` with the release tasks ([versioning.md › `just` tasks](versioning.md#just-tasks)).
+    Write `<repo>/.gitignore` with the line `ver.json` ([versioning.md › `ver.json`](versioning.md#verjson)). Add the line when the file already exists.
 12. In `<name>cli/`: run `go mod tidy -e`, because the library module has no release tag yet.
     Accept only the `cannot find module providing package <base>/<name>lib` error in its output.
     Later edits follow the same rule whenever the CLI imports a library package that the required tag lacks.
@@ -216,6 +218,7 @@ just tag-release              # release every changed module, then start the nex
 just tag-rc                   # tag rc.1, or the next rc.N
 just tag-experimental         # tag devel.1 from devel, then devel.2
 just tag-release <name>cli    # multi-module: release one module
+just ver ls --format json > ver.json   # then edit, and: just ver bump --input ver.json
 ```
 
 `kama ver bump` finds each version by its directive, refuses on a dirty tree or an existing tag, pins the modules to their dependencies, rewrites, commits, tags, starts the next `-devel` cycle after a final release, and pushes the branch and tag atomically.

@@ -26,6 +26,7 @@ The other references write paths in single-module form (`internal/...`, `cmd/<na
 ```
 <module-root>/
 ├── go.mod
+├── .gitignore                           # with libver: ignores ver.json, the version document of kama ver
 ├── justfile                             # with libver: the tag-release / tag-rc / tag-experimental / ver tasks
 ├── version.go                           # with libver: the root package; Version(), VersionDetail, ReadVersionDetail()
 ├── cmd/
@@ -95,6 +96,7 @@ The default split separates the library from the CLI:
 ```
 <repo-root>/
 ├── go.work                              # committed; lists every module
+├── .gitignore                           # ignores ver.json, the version document of kama ver
 ├── justfile                             # release tasks: every changed module in dependency order
 ├── <name>lib/                           # module <base>/<name>lib
 │   ├── go.mod

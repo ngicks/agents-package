@@ -156,6 +156,7 @@ Version output brings the whole versioning set (see [versioning.md](versioning.m
 - Copy `libver` and `versioninfo` with `copy_helper.sh <module-root> --only libver,versioninfo`.
 - Write the module-root `version.go` from [versioning.md › Module-root `version.go`](versioning.md#module-root-versiongo).
 - Write the `justfile` release tasks from [versioning.md › `just` tasks](versioning.md#just-tasks).
+- Add the line `ver.json` to `.gitignore` ([versioning.md › `ver.json`](versioning.md#verjson)).
 
 `main.go` adds two flags to its flag block and checks them right after `newLogger`, before validating positional arguments.
 `printVersion` goes with the other helpers below `run`.

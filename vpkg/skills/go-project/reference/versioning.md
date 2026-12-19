@@ -21,6 +21,7 @@ Std interface and library-only projects: they are optional and come together wit
   - [`kama ver bump`](#kama-ver-bump)
 - [`just` tasks](#just-tasks)
   - [Usage](#usage)
+  - [`ver.json`](#verjson)
 - [Multi-module versions](#multi-module-versions)
   - [Submodule tags](#submodule-tags)
 - [Anti-patterns](#anti-patterns)
@@ -36,6 +37,7 @@ A module with `internal/zzscaffolding/libver` carries these pieces:
   - A module with a binary also exposes `VersionDetail` and `ReadVersionDetail()`.
 - `justfile`: the `tag-release`, `tag-rc`, `tag-experimental`, and `ver` tasks that run `kama ver`.
   A multi-module repository has one `justfile` for all modules. Its release tasks release every changed module in dependency order and pin each module to the versions of its dependencies.
+- `.gitignore`: the line `ver.json`, beside the `justfile`. See [`ver.json`](#verjson).
 
 A module with a binary adds two more:
 
@@ -375,6 +377,31 @@ ver *args:
 - A task without a module directory releases only the modules that changed since their tag, and their dependents.
   It releases nothing when no module changed. Name the module directory to release it anyway.
 
+### `ver.json`
+
+`ver.json` is the version document of a release with hand-picked versions.
+`just ver ls --format json` prints it, and `just ver bump --input` reads it:
+
+```sh
+just ver ls --format json > ver.json
+# Edit ver.json: set "ver" and remove "update": true for an exact version.
+just ver bump --input ver.json --target patch
+```
+
+- `just` prints the recipe line to the standard error, so the redirect captures the document alone.
+- An entry that keeps `"update": true` is bumped by the flags. An entry with a `ver` and without it is set to that version.
+- Do not give a document again after a run that released a module it marks `"update": true`. The run would bump that module again.
+
+`.gitignore` beside the `justfile` holds the line `ver.json`:
+
+```gitignore
+ver.json
+```
+
+- `kama ver bump` requires a clean work tree. An untracked `ver.json` makes the tree dirty, and the bump that reads it then refuses to run.
+- The document describes one release and goes stale after it, so it is never committed.
+- Add the line when `.gitignore` exists. Create the file with that one line otherwise.
+
 ## Multi-module versions
 
 In a multi-module repository every module carries its own version and its own tags.
@@ -411,6 +438,7 @@ A module below the repository root tags with its directory as the prefix: `<name
 - **Pinning a module of the repository by hand before a release.** `kama ver bump` pins each module to its dependencies and commits the pin. A hand-run `go get` skips or misorders that step.
   The first release of a multi-module repository is the one exception. See [multi-module.md › Release order](multi-module.md#release-order).
 - **Writing version arithmetic or pin steps into the `justfile`.** The recipes stay one `kama ver` call each.
+- **Committing `ver.json`, or leaving it untracked and unignored.** `.gitignore` holds `ver.json`. See [`ver.json`](#verjson).
 - **Pinning kama in more than one place.** The `kama` variable of the `justfile` holds the only pin.
 - **Sharing one `libver` across modules.** Each module has its own `internal/zzscaffolding/libver/libver.go`, its own root `version.go`, and its own tags.
 
