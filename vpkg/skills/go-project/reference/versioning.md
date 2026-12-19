@@ -285,7 +285,8 @@ What it does:
 
 1. It checks every module for an unfinished run, then requires a clean work tree, a branch, and absent tags.
 2. For each module, it pins the dependencies inside the repository:
-   `go get <path>@<version>` and `go mod tidy` with `GOWORK=off`, committed as `📦(<module-dir>): pin <dep-dir> at <version>`.
+   one `go get` naming every `<path>@<version>`, then `go mod tidy`, both with `GOWORK=off`.
+   One commit holds the result: `📦(<module-dir>): pin <dep-dir> at <version>`, with the dependencies joined by commas, as in `pin lib at v0.1.0, util at v0.2.0`.
    A dependency bumped earlier in the run is pinned at its new tag. Any other dependency is pinned at its highest tag when the module requires a lower version.
 3. It rewrites `const Version` and commits.
    - A development version (pre-release `devel` or `devel.<n>`) gets the commit `👷: start <tag> development cycle` and no tag,
@@ -340,7 +341,7 @@ The `kama` variable holds the only pin. Update it in that one variable.
 Copy this block verbatim:
 
 ```just
-kama := "go run github.com/ngicks/kama/kamacli/cmd/kama@v0.0.1"
+kama := "go run github.com/ngicks/kama/kamacli/cmd/kama@v0.0.2"
 
 # Tag a final release of every changed module, then start the next development cycles.
 tag-release *args:
