@@ -29,7 +29,7 @@ Read only the reference files the task needs.
 - [reference/config-source.md](reference/config-source.md): the `<name-without-separator>/config.go` source template.
 - [reference/user-dirs.md](reference/user-dirs.md): per-user cache / data / state / runtime directories and the `internal/zzscaffolding/userdir` helper.
   Read it before writing any per-user file that is not the config file.
-- [reference/versioning.md](reference/versioning.md): `internal/zzscaffolding/libver`, the module-root `version.go`, `internal/zzscaffolding/versioninfo`, text / JSON version output, the `kama bump-libver` release flow with its `just` tasks, and per-module tags.
+- [reference/versioning.md](reference/versioning.md): `internal/zzscaffolding/libver`, the module-root `version.go`, `internal/zzscaffolding/versioninfo`, text / JSON version output, the `kama ver` release flow (`kama ver ls`, `kama ver bump`) with its `just` tasks, and per-module tags.
 
 ## Pre-flight checks
 

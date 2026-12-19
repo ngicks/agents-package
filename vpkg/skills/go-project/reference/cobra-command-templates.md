@@ -489,7 +489,7 @@ Multi-module: the template splits across the two modules.
 - `<name>lib/go.mod` (`module <base>/<name>lib`) requires only what the service uses: `caarlos0/env/v11`, and `go.yaml.in/yaml/v4` for YAML.
   It never requires cobra, `atomicsignal`, or `contextkey`.
 - `<name>cli/go.mod` (`module <base>/<name>cli`) requires cobra, `atomicsignal`, and `contextkey`, plus `<base>/<name>lib` at a tagged version.
-  Leave the library out until its first tag exists. The first `just tag-release` adds the requirement. See [multi-module.md › Requiring the library module](multi-module.md#requiring-the-library-module).
+  Leave the library out until its first tag exists. The first release adds the requirement. See [multi-module.md › First release](multi-module.md#first-release).
 - Neither file holds a `replace` directive.
 
 Version policy:

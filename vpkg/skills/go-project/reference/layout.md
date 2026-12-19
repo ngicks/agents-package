@@ -26,7 +26,7 @@ The other references write paths in single-module form (`internal/...`, `cmd/<na
 ```
 <module-root>/
 ├── go.mod
-├── justfile                             # with libver: the tag-release / tag-rc / tag-experimental / bump-libver tasks
+├── justfile                             # with libver: the tag-release / tag-rc / tag-experimental / ver tasks
 ├── version.go                           # with libver: the root package; Version(), VersionDetail, ReadVersionDetail()
 ├── cmd/
 │   └── <name>/                          # contents depend on the CLI interface
@@ -95,7 +95,7 @@ The default split separates the library from the CLI:
 ```
 <repo-root>/
 ├── go.work                              # committed; lists every module
-├── justfile                             # release tasks: every module in dependency order
+├── justfile                             # release tasks: every changed module in dependency order
 ├── <name>lib/                           # module <base>/<name>lib
 │   ├── go.mod
 │   ├── <name>lib.go                     # package <name>lib: the service package
@@ -286,7 +286,7 @@ Configuration-model anti-patterns live in [configuration.md › Anti-patterns](c
 - **`main.go` at the module root.** The entrypoint lives at `cmd/<name>/main.go`, so a second binary needs no import-path churn.
 - **Helper packages under `cmd/<name>/` or a separate `cmd/internal/` tree.** Every internal helper lives under the module-root `internal/`, and every copied helper under `internal/zzscaffolding/`.
 - **Project code under `internal/zzscaffolding/`.** The directory holds only what `copy_helper.sh` copies, and a re-run overwrites it. Project packages go elsewhere under `internal/`.
-- **Vendoring release code into the project.** The release flow is the external `kama bump-libver`, run through the `justfile` tasks (see [versioning.md › `just` tasks](versioning.md#just-tasks)).
+- **Vendoring release code into the project.** The release flow is the external `kama ver`, run through the `justfile` tasks (see [versioning.md › `just` tasks](versioning.md#just-tasks)).
   Do not add release code, release shell scripts, or a Makefile to the project.
 - **Vendoring a stdio-pipe helper into the project (e.g. a legacy `internal/stdiopipe/`).** Cancellable `os.Stdin` / `os.Stdout` / `os.Stderr` comes from the external `github.com/ngicks/go-common/iopipe` package — see [workflows.md › Cancellable stdio](workflows.md#cancellable-stdio-external--nothing-copied). Add the dependency only when concrete code needs it. (A project scaffolded by an older skill revision may still carry `internal/stdiopipe/` — leave it; migrate only on explicit user request.)
 - **Placing a new service package under `pkg/` in a top-level-layout project — or migrating a legacy `pkg/<name-without-separator>/` to the top level unprompted.** The service package lives at the module root (`./<name-without-separator>/`); for the **service** package, `pkg/` is only the legacy placement — its current role is housing non-service packages.

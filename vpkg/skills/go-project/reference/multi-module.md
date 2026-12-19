@@ -87,14 +87,16 @@ Before the library module has its first tag:
 - `go mod tidy` in the CLI module fails with `cannot find module providing package <base>/<name>lib`.
 - Run `go mod tidy -e` instead. It records every other dependency and leaves the library unrequired.
   `-e` hides every error, so read its output and accept only the library-resolution error.
-- `GOWORK=off go build ./...` fails until the requirement exists. The first `just tag-release` adds the requirement before it releases the CLI module.
+- `GOWORK=off go build ./...` fails until the requirement exists. The [first release](#first-release) adds it by hand.
 
-The [release tasks](#release-order) run these steps after they tag and push the library module:
+After the requirement exists, the [release tasks](#release-order) keep it current.
+They run these steps after they tag and push the library module:
 
-1. In the CLI module: `go get <base>/<name>lib@<name>lib-version` (the bare `vX.Y.Z` of the tag).
-2. `go mod tidy` succeeds without `-e`, as long as the CLI imports only library packages that the required tag contains.
-3. Before releasing the CLI module, check it against the tagged library: `GOWORK=off go build ./... && GOWORK=off go test ./...`.
-   A CLI change that relies on unreleased library code passes in the workspace and fails here.
+1. In the CLI module: `GOWORK=off go get <base>/<name>lib@<name>lib-version` (the bare `vX.Y.Z` of the tag).
+2. `GOWORK=off go mod tidy`. It succeeds as long as the CLI imports only library packages that the required tag contains.
+
+The release tasks do not build or test the CLI module against the tagged library.
+A CLI change that relies on unreleased library code passes in the workspace and fails with `GOWORK=off`.
 
 The same tidy failure returns whenever the CLI imports a library package that the required tag lacks.
 Tidy reports `module <base>/<name>lib@latest found (vX.Y.Z), but does not contain package ...`.
@@ -104,26 +106,53 @@ A new function in an existing package does not trigger this. Tidy only resolves 
 ## Release order
 
 Run the release tasks from the repository root: `just tag-release`, `just tag-rc`, or `just tag-experimental`.
-One run releases every module listed in the `modules` variable of the `justfile`, in that order, with prefixed tags (`<name>lib/v0.2.0`, `<name>cli/v0.2.0`).
-The recipe lives in [versioning.md › Multi-module block](versioning.md#multi-module-block).
+`just ver ls` shows the modules, their versions, their tags, and which ones changed.
+The recipes live in [versioning.md › `just` tasks](versioning.md#just-tasks).
 
-With the default `modules := "<name>lib <name>cli"`, the recipe:
+One run releases every module that changed since its tag, and every module that depends on one, with prefixed tags (`<name>lib/v0.2.0`, `<name>cli/v0.2.0`).
+`kama ver bump` reads the order from the `go.mod` files: a module comes after the modules it requires.
 
-1. Releases the library module with `kama bump-libver`, which tags and pushes it.
-2. In the CLI module, runs `go get <base>/<name>lib@<new version>` and `go mod tidy`.
-3. Checks the CLI module against the tagged library: `GOWORK=off go build ./...` and `GOWORK=off go test ./...`.
-4. Commits `go.mod` and `go.sum` alone as `📦(<name>cli): pin <name>lib at <new version>`, when they changed.
-5. Releases the CLI module. Its push carries the pin commit.
+When both modules changed, the run:
 
-The first release of a repository works the same way.
-The CLI module has no library requirement yet, and step 2 adds it.
+1. Releases the library module, which tags and pushes it.
+2. In the CLI module, runs `go get <base>/<name>lib@<new version>` and `go mod tidy` with `GOWORK=off`.
+3. Commits the result as `📦(<name>cli): pin <name>lib at <new version>`.
+4. Releases the CLI module. Its push carries the pin commit.
 
-When the CLI check fails, the library module is already tagged and pushed.
-Do not run the release task again, because it would release the library module again.
-Fix the CLI module, run steps 2–4 by hand, then release the CLI module alone: `just bump-libver --release <name>cli`.
-Use the `bump-libver` flags that match the failed task (`--target rc` for `tag-rc`, `--target prerelease` for `tag-experimental`).
+When only the CLI module changed, the run releases the CLI module alone.
+It first pins the library at its highest tag when the CLI module requires a lower version.
 
-See [versioning.md › Submodule tags](versioning.md#submodule-tags) for how `kama bump-libver` handles prefixes.
+Before a release, check the CLI module against the library it will pin.
+`GOWORK=off go build ./... && GOWORK=off go test ./...` in the CLI module checks it against the required tag.
+The workspace build checks it against the library's working tree, which the release tags.
+
+When a step fails, the run stops and undoes nothing. Earlier modules stay tagged and pushed.
+`kama ver bump` prints the commands that finish or undo the stopped module, and the command that continues with the modules not started.
+Run those commands. Do not run the release task again without them, because a rerun refuses to start after an unfinished run.
+
+### First release
+
+`kama ver bump` reads dependencies from `go.mod`.
+Before the first tag, the CLI module does not require the library, so one run cannot order and pin the two.
+Release them in three steps:
+
+1. Release the library module alone: `just tag-release <name>lib`.
+2. Add the requirement in the CLI module, then commit it:
+
+   ```sh
+   cd <name>cli
+   GOWORK=off go get <base>/<name>lib@<new version>
+   GOWORK=off go mod tidy
+   GOWORK=off go build ./... && GOWORK=off go test ./...
+   git commit -m "📦(<name>cli): pin <name>lib at <new version>" -- go.mod go.sum
+   ```
+
+3. Release the CLI module: `just tag-release <name>cli`.
+
+Use the flags that match the task for a pre-release: `just tag-rc <name>lib`, then `just tag-rc <name>cli`.
+Every later release is one `just tag-release`.
+
+See [versioning.md › Submodule tags](versioning.md#submodule-tags) for how `kama ver` handles prefixes.
 
 ## Adding more modules
 
@@ -141,4 +170,4 @@ Split off another module only when a part's dependencies or release cadence diff
 - **Importing another module's `internal/` package.** Go rejects it. Copy the helper into each module that needs it.
 - **Running the validation chain only at the repository root.** `./...` stops at module boundaries. Run it in every touched module.
 - **Splitting modules speculatively.** Split only for different dependencies or release cadence, and ask first.
-- **Releasing the modules one by one with `just bump-libver`.** The hand-run chain skips or misorders the pin step. Run `just tag-release`, which releases the library, pins it, then releases the CLI.
+- **Pinning the library by hand before a release.** `just tag-release` releases the library, pins it, then releases the CLI. The [first release](#first-release) is the one exception.

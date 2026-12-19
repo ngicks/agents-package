@@ -21,5 +21,5 @@ The script copies a default set or the packages named with `--only`, so a projec
 Two files hold project-owned values.
 The script copies each one only when it does not exist yet, so a re-run keeps them.
 
-- `libver/libver.go` holds the module's version. The `just` release tasks rewrite it through `kama bump-libver`.
+- `libver/libver.go` holds the module's version. The `just` release tasks rewrite it through `kama ver bump`.
 - `cmdsignals/signals.go` holds the `ExitSignals` set. The project may edit it.

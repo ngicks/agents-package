@@ -80,7 +80,7 @@ Generation steps (relative to the module root):
 1. Write `go.mod` (placeholder `v0.0.0` lines per the [template](cobra-command-templates.md#gomod), except the pinned `go.yaml.in/yaml/v4 v4.0.0-rc.5`).
 2. Copy the verbatim helper packages with `"${SKILL-DIR}/copy_helper.sh" <root> --cmdsignals-full`, because the files below import them.
    It copies `libver`, `cobralogger`, `userdir`, and `versioninfo` (source and tests) plus the full `cmdsignals` package (`main.go` calls `cmdsignals.NotifyContext`).
-   `libver.go` arrives with the starting version `v0.0.0-devel` and the `kama bump-libver` directive.
+   `libver.go` arrives with the starting version `v0.0.0-devel` and the `kama ver` directive.
 3. Write `cmd/<name>/main.go` ([template](cobra-command-templates.md#cmdnamemaingo)).
 4. Write `cmd/<name>/commands/zz_root.go` ([template](cobra-command-templates.md#cmdnamecommandszz_rootgo) already wires `versionCmd(cmd)`, `configCmd(cmd, &flagConfig)`, and the `--version` / `--version-json` flags — leave that in place).
    Write `cmd/<name>/commands/zz_logger.go` ([template](logging.md#cmdnamecommandszz_loggergo)).
@@ -96,7 +96,7 @@ Generation steps (relative to the module root):
 6. Write the version pieces:
 
    - `<root>/version.go`, the root package with `Version()`, `VersionDetail`, and `ReadVersionDetail()` ([template](versioning.md#module-root-versiongo)).
-   - `<root>/justfile` with the release tasks ([single-module block](versioning.md#single-module-block)). Add the recipes when a `justfile` already exists.
+   - `<root>/justfile` with the release tasks ([versioning.md › `just` tasks](versioning.md#just-tasks)). Add the recipes when a `justfile` already exists.
    - `cmd/<name>/commands/version.go` ([template](cobra-command-templates.md#cmdnamecommandsversiongo)).
 7. Write the `config` subcommand — three files:
 
@@ -154,14 +154,13 @@ CLI module (`<name>cli/`):
 Workspace and resolution:
 
 11. At the repository root: `go work init ./<name>lib ./<name>cli`, then `go work edit -go=<go version of the modules>`.
-    Write `<repo>/justfile` from the [multi-module block](versioning.md#multi-module-block).
-    Fill `modules := "<name>lib <name>cli"` and `base := "<base>"`.
+    Write `<repo>/justfile` with the release tasks ([versioning.md › `just` tasks](versioning.md#just-tasks)).
 12. In `<name>cli/`: run `go mod tidy -e`, because the library module has no release tag yet.
     Accept only the `cannot find module providing package <base>/<name>lib` error in its output.
     Later edits follow the same rule whenever the CLI imports a library package that the required tag lacks.
-    The first `just tag-release` tags the library and adds the requirement. See [multi-module.md › Requiring the library module](multi-module.md#requiring-the-library-module).
+    The first release adds the requirement. See [multi-module.md › First release](multi-module.md#first-release).
 13. Run the post-edit validation chain inside **both** modules.
-14. Report the generated file list and tell the user that `GOWORK=off` builds of the CLI module fail until the first `just tag-release` pins the library.
+14. Report the generated file list and tell the user that `GOWORK=off` builds of the CLI module fail until the [first release](multi-module.md#first-release) pins the library, and that the first release takes three steps.
 
 ## New entry point (second binary)
 
@@ -193,7 +192,7 @@ A re-run overwrites every copied file except `libver/libver.go` and `cmdsignals/
 | Helper          | Import path                          | Purpose                                                                                                                                  | Signature(s)                                                                                                                                                                                                                                                                                                        | Use when                                                                                                              |
 | --------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `cmdsignals`    | `{{MODULE}}/internal/zzscaffolding/cmdsignals`     | signal-cancellable root context for `SIGINT` / `SIGTERM`. Split in two: `signals.go` holds only the project-owned `ExitSignals` set (may evolve per project); `notify.go` is `atomicsignal.NotifyContext` (from `github.com/ngicks/go-common/atomicsignal`, external dep) with `ExitSignals` baked in as the canceling set; callers defer `n.Stop()` (and cancel) to release resources | `NotifyContext(ctx, signals ...os.Signal) (n *Notifier, ctx context.Context, cancel context.CancelCauseFunc)`, `CtxValueNotifier(ctx) (*Notifier, bool)` and `NewHandler(buffer, defaultHandler, handlers) *Handler` (stable proxies of the `atomicsignal` functions), `type Notifier = atomicsignal.Notifier` (methods `Run()` / `Stop()` / `Swap(*Handler)` / `Restore()`), `type Handler = atomicsignal.Handler`, `type SignalReceivedError = atomicsignal.SignalReceivedError` (stable re-exports; recover the cancellation cause via `context.Cause` + `errors.AsType`), `var ExitSignals [...]os.Signal` (project-owned) — callers never import `atomicsignal` directly | Cobra: always (`main.go` calls `NotifyContext`; copy with `--cmdsignals-full`). Std: only when a child process needs the terminal ([signal diversion](cli-cobra.md#signal-diversion) shows the pattern). |
-| `libver`        | `{{MODULE}}/internal/zzscaffolding/libver`         | the module-wide, release-controlled `const Version` at a fixed path, tagged with the `//kama:textmod libver, format="ver"` directive; rewritten by `kama bump-libver`. Imported only by the root `version.go` | `Version` (a `const`; declared alone)                                                                                                                                                                                                                                                                               | Cobra: always. Std: with version output. Library-only: with a version. Multi-module: one copy per module. |
+| `libver`        | `{{MODULE}}/internal/zzscaffolding/libver`         | the module-wide, release-controlled `const Version` at a fixed path, tagged with the `//kama:textmod libver, format="ver"` directive; rewritten by `kama ver bump`. Imported only by the root `version.go` | `Version` (a `const`; declared alone)                                                                                                                                                                                                                                                                               | Cobra: always. Std: with version output. Library-only: with a version. Multi-module: one copy per module. |
 | `cobralogger`   | `{{MODULE}}/internal/zzscaffolding/cobralogger`    | the mandatory `*slog.Logger`: persistent `--log-format` / `--log-level`, `<NAME>_LOG_*` env overrides, caller-supplied defaults; `Level{Trace,Fatal}` constants reusable from `<name-without-separator>`. **Imports `github.com/spf13/cobra`**. See [logging.md](logging.md) | `RegisterFlags(cmd, defaultFormat string, defaultLevel slog.Level) *Config`, `ReadEnv(*Config, appName string, env []string) error`, `BuildLogger(*Config) *slog.Logger`, `BuildLoggerTo(*Config, io.Writer) *slog.Logger`, `type Config`, `Format{Text,JSON}`, `Level{Trace,Fatal}` | Cobra only (`zz_logger.go` imports it). Never in a std module or a multi-module library module. |
 | `stdlogger`     | `{{MODULE}}/internal/zzscaffolding/stdlogger`      | `cobralogger` for the std `flag` package: `-log-format` / `-log-level` on a `*flag.FlagSet`. Standard library only | same as `cobralogger`, with `RegisterFlags(fs *flag.FlagSet, defaultFormat string, defaultLevel slog.Level) *Config` | Std only, always (`zzlogger.go` imports it). |
 | `userdir`       | `{{MODULE}}/internal/zzscaffolding/userdir`        | app-agnostic **base**-dir resolvers for the per-user directories stdlib lacks: data (`$XDG_DATA_HOME`), state (`$XDG_STATE_HOME`), runtime (`$XDG_RUNTIME_DIR` — no spec default). XDG honored on Unix only, platform-native on macOS / Windows, mirroring `os.UserConfigDir`'s per-GOOS structure. The app-specific layer (appending `/<name>`, override merging) lives in scaffolded code — see [user-dirs.md](user-dirs.md). Config / cache need no helper: proxy `os.UserConfigDir` / `os.UserCacheDir` directly | `Data() (string, error)`, `State() (string, error)`, `Runtime() (string, error)` (unset / non-Unix → per-user fallback under `os.TempDir()`, warned in its doc-comment) | Copied with the default set; imported only when code writes a per-user file that is not the config file (see [user-dirs.md](user-dirs.md)). |
@@ -209,24 +208,25 @@ There is no bundled stdio helper. When code blocks on `os.Stdin` / `os.Stdout` /
 
 ### Release tool (external — nothing copied)
 
-Releases use `kama bump-libver`, run with `go run` from the `justfile`. No release code lives in the project.
+Releases use `kama ver`, run with `go run` from the `justfile`. No release code lives in the project.
 
 ```sh
-just tag-release              # release, then start the next -devel cycle; multi-module: every module in order
+just ver ls                   # the modules, their versions, their tags, and which ones changed
+just tag-release              # release every changed module, then start the next -devel cycles
 just tag-rc                   # tag rc.1, or the next rc.N
 just tag-experimental         # tag devel.1 from devel, then devel.2
-just bump-libver --release <name>cli   # multi-module: release one module
+just tag-release <name>cli    # multi-module: release one module
 ```
 
-`kama bump-libver` finds the version by its directive, refuses on a dirty tree or an existing tag, rewrites, commits, tags, starts the next `-devel` cycle after a final release, and pushes the branch and tag atomically.
-See [versioning.md › `kama bump-libver`](versioning.md#kama-bump-libver) for the flags and [versioning.md › `just` tasks](versioning.md#just-tasks) for the `justfile`.
+`kama ver bump` finds each version by its directive, refuses on a dirty tree or an existing tag, pins the modules to their dependencies, rewrites, commits, tags, starts the next `-devel` cycle after a final release, and pushes the branch and tag atomically.
+See [versioning.md › `kama ver`](versioning.md#kama-ver) for the flags and [versioning.md › `just` tasks](versioning.md#just-tasks) for the `justfile`.
 
 ### Templates (filled per project; not copied verbatim)
 
 | Template | Destination | Purpose |
 | --- | --- | --- |
 | [`version.go`](versioning.md#module-root-versiongo) | `<root>/version.go` | The root package's version API: `Version()`, plus `VersionDetail` / `ReadVersionDetail()` in a module with a binary. With `libver`. |
-| [`justfile`](versioning.md#just-tasks) | `<root>/justfile` (multi-module: repository root) | `tag-release`, `tag-rc`, `tag-experimental`, `bump-libver` over the pinned `kama`. With `libver`. Copied verbatim; the multi-module block also fills `modules` and `base`. |
+| [`justfile`](versioning.md#just-tasks) | `<root>/justfile` (multi-module: repository root) | `tag-release`, `tag-rc`, `tag-experimental`, `ver` over the pinned `kama`. With `libver`. Copied verbatim. |
 | [`cmd/{{NAME}}/main.go` (std)](cli-std.md#cmdnamemaingo-template) | `<root>/cmd/<name>/main.go` | Std interface: help message, flag block, `main`, `run`. |
 | [`{{NAME}}/config.go`](config-source.md) | `<root>/<name-without-separator>/config.go` | Top `const` block, `Config` + `DefaultConfig`, `PartialConfig` + `Apply`, `unmarshalConfigFile`, and `LoadConfig` (defaults < file < env). Cobra: always. Std: optional. |
 | [`{{NAME}}/cli/config.go`](config-rendering.md#namecliconfiggo-presentation) | `<root>/<name-without-separator>/cli/config.go` | `RenderConfig` + `TemplateFuncHelp`. Writes to the passed `io.Writer`. |
