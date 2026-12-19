@@ -81,6 +81,16 @@ The rules are grouped by what they govern: error handling, positional args, comm
 
   Delegate to a named `runZzRoot`.
 
+- **Always hide the built-in `completion` subcommand.** Set `CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true}` on the root literal.
+
+  Cobra adds `completion` to every root command that has a subcommand. Hidden, it stays out of the command list and of completion suggestions, so `<cli> co<TAB>` completes to a real subcommand.
+
+  `<cli> completion <shell>` still works. Do not set `DisableDefaultCmd`, which removes the command.
+
+- **The root `Long` tells that `completion` exists.** A hidden command appears nowhere else in the help output, so a user cannot find it otherwise.
+
+  Keep the "Shell completion" paragraph of the [root template](cobra-command-templates.md#cmdnamecommandszz_rootgo) as the last paragraph of `Long`.
+
 - **`Execute` reports errors.** It logs each returned error as one record through the logger, and `main` only sets the exit status.
 
   Commands never print an error themselves. See [logging.md › Error path](logging.md#error-path).

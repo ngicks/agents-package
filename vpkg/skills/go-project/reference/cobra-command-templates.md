@@ -130,11 +130,17 @@ func zzRootCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:           "{{NAME}}",
-		Short:         "{{SHORT_DESCRIPTION}}",
-		SilenceUsage:  true,
-		SilenceErrors: true,
-		Args:          cobra.NoArgs,
+		Use:   "{{NAME}}",
+		Short: "{{SHORT_DESCRIPTION}}",
+		Long: `{{LONG_DESCRIPTION}}
+
+Shell completion: "{{NAME}} completion bash|zsh|fish|powershell" prints the
+completion script of a shell. The completion subcommand is hidden from the
+command list below.`,
+		SilenceUsage:      true,
+		SilenceErrors:     true,
+		CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true},
+		Args:              cobra.NoArgs,
 		PersistentPreRun: func(cmd *cobra.Command, args []string) {
 			ctx, _ := newLogger(cmd.Context(), logConfig)
 			cmd.SetContext(ctx)
@@ -177,6 +183,8 @@ func runZzRoot(cmd *cobra.Command, args []string) error {
 The TODO comments are markers for the implementor — leave them.
 
 The `versionCmd(cmd)` / `configCmd(cmd, &flagConfig)` calls, the `--version` / `--version-json` flags, and the persistent `--config` flag are **not** TODOs; they are always-present wiring for the two mandatory subcommands — [`version`](#cmdnamecommandsversiongo) and [`config`](#cmdnamecommandsconfiggo).
+
+`CompletionOptions` and the "Shell completion" paragraph of `Long` are **not** TODOs either. See [cli-cobra.md › Errors & the root command](cli-cobra.md#errors--the-root-command).
 
 The root `RunE` closure is the one closure that branches.
 It dispatches the two local version flags to `runVersion`, and runs `runZzRoot` otherwise.
